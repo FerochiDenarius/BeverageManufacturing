@@ -55,7 +55,7 @@ class Supervisor:
         process = subprocess.Popen(
             [sys.executable, "-m", "supervisor.worker", "--name", name, "--generation", generation],
             cwd=Path(__file__).resolve().parents[1], env=env,
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             text=True,
         )
         messages = Queue()
@@ -102,12 +102,19 @@ class Supervisor:
     @staticmethod
     def _terminate(process: subprocess.Popen) -> None:
         if process.poll() is None:
-            process.terminate()
+            if process.stdin:
+                process.stdin.close()
             try:
                 process.wait(timeout=5)
             except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=5)
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
+        if process.stdin and not process.stdin.closed:
+            process.stdin.close()
         if process.stdout:
             process.stdout.close()
 
