@@ -133,4 +133,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) > 1 and sys.argv[1] == "--worker":
+        from supervisor.worker import main as worker_main
+        del sys.argv[1]
+        worker_main()
+    else:
+        main()
