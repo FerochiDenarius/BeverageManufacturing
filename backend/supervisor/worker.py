@@ -1,9 +1,11 @@
 """Development worker. Bind an OS-assigned port without a probe/bind race."""
 import argparse
+import os
 import json
 import socket
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from shared.service_security import require_service_token
 
 
 def main():
@@ -13,8 +15,13 @@ def main():
     args = parser.parse_args()
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
+    token = os.environ.pop('YENKASA_INTERNAL_TOKEN', '')
+    if not token:
+        raise RuntimeError('Internal credential required')
+
     @app.get("/health")
-    def health():
+    def health(request: Request):
+        require_service_token(request, token)
         return {"status": "ok", "service": args.name, "generation": args.generation}
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
