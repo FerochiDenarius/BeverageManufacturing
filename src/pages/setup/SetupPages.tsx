@@ -8,7 +8,6 @@ import { Button, DataTable, Panel, SelectField, StatusBadge, TextField } from '.
 
 import { suiteSetup } from '../../services/suiteSetupBridge';
 
-const roleOptions = ['Owner', 'Production Manager', 'Quality Control Officer', 'Stock Manager', 'Sales Cashier', 'Dispatch Officer'];
 
 export function FactoryBranchPage({ navigate, notify }: PageProps) {
   const [items, setItems] = useState<Branch[]>([]);
@@ -109,14 +108,15 @@ export function OwnerSetupPage({ service, navigate, notify }: PageProps) {
   </SetupPageFrame>;
 }
 
-export function RolesSetupPage({ service, navigate, notify }: PageProps) {
-  const [selected, setSelected] = useState<string[]>(['Owner', 'Production Manager', 'Quality Control Officer', 'Stock Manager', 'Sales Cashier', 'Dispatch Officer']);
-  const [busy, setBusy] = useState(false);
-  const toggle = (role: string) => setSelected((current) => current.includes(role) ? current.filter((item) => item !== role) : [...current, role]);
-  const save = async () => { setBusy(true); try { await service.saveSetupDraft({ roles: selected }); notify({ tone: 'info', text: 'Role selections are a preview draft only.' }); navigate('setup-device'); } finally { setBusy(false); } };
-  return <SetupPageFrame active="setup-roles" title="Roles & Permissions" description="Review the staff roles planned for the business." navigate={navigate} onBack={() => navigate('setup-owner')} onContinue={() => void save()} continueLabel={busy ? 'Updating…' : 'Continue'}>
-    <Panel title="Business Roles" description="Role permissions are not active in this frontend preview.">
-      <div className="role-list">{roleOptions.map((role) => <label className="role-option" key={role}><span className="role-check"><input type="checkbox" checked={selected.includes(role)} onChange={() => toggle(role)} />{selected.includes(role) && <Check size={14} />}</span><span><strong>{role}</strong><small>{role === 'Owner' ? 'Workspace settings and business overview' : `Access for ${role.toLowerCase()} tasks`}</small></span></label>)}</div>
+export function RolesSetupPage({ navigate }: PageProps) {
+  const [roles, setRoles] = useState<Array<{role: string; permissions: string[]}>>([]);
+  const [error, setError] = useState('');
+  useEffect(() => { suiteSetup.roles().then(setRoles).catch(() => setError('Unable to load authorised roles. Sign in as owner first.')); }, []);
+  return <SetupPageFrame active="setup-roles" title="Roles & Permissions" description="Review the permissions supplied by the Business Suite." navigate={navigate} onBack={() => navigate('setup-factory')} onContinue={roles.length && !error ? () => navigate('setup-device') : undefined}>
+    <Panel title="Business Roles" description="Staff permissions are assigned through the Suite authorization system.">
+      {error && <p role="alert" className="form-error">{error}</p>}
+      {!error && !roles.length && <p>Loading roles…</p>}
+      <div className="role-list">{roles.map(role => <div className="role-option" key={role.role}><span><strong>{role.role.replaceAll('_', ' ')}</strong><small>{role.permissions.join(', ')}</small></span></div>)}</div>
     </Panel>
   </SetupPageFrame>;
 }
