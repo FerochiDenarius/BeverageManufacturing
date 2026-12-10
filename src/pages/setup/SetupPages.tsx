@@ -121,23 +121,41 @@ export function RolesSetupPage({ navigate }: PageProps) {
   </SetupPageFrame>;
 }
 
-export function DeviceActivationPage({ service, navigate, notify }: PageProps) {
+export function DeviceActivationPage({ navigate, notify }: PageProps) {
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [branchId, setBranchId] = useState('BR-001');
-  const [activationScope, setActivationScope] = useState<'branch' | 'all'>('branch');
-  useEffect(() => { service.getBranches().then((rows) => { setBranches(rows); if (rows[0]) setBranchId(rows[0].id); }); }, [service]);
-  const continuePreview = async () => { await service.saveSetupDraft({ branches }); notify({ tone: 'info', text: 'Device activation is not connected; this is a navigation preview.' }); navigate('setup-finish'); };
-  return <SetupPageFrame active="setup-device" title="Device Activation" description="This screen previews the activation step in the setup flow." navigate={navigate} onBack={() => navigate('setup-roles')} onContinue={() => void continuePreview()} continueLabel="Review Finish Setup">
+  const [branchId, setBranchId] = useState('');
+  const [activated, setActivated] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    Promise.all([suiteSetup.listBranches(), suiteSetup.status()]).then(([rows, status]) => {
+      const active = (rows as Branch[]).filter(row => row.status === 'Active');
+      setBranches(active);
+      setBranchId(active[0]?.id ?? '');
+      setActivated(status.deviceActivated);
+    }).catch(() => setError('Unable to retrieve installation status. Sign in as owner first.'));
+  }, []);
+  const activate = async () => {
+    if (busy || !branchId || activated) return;
+    setBusy(true); setError('');
+    try {
+      await suiteSetup.activateDevice({ branchId, deviceType: 'Desktop', validity: 'Permanent', deviceRole: 'Branch Workstation' });
+      const status = await suiteSetup.status();
+      setActivated(status.deviceActivated);
+      if (!status.deviceActivated) setError('Registration is pending. Retry when the Developer Console is reachable.');
+      else notify({ tone: 'info', text: 'Device activation verified.' });
+    } catch (e) { setError(e instanceof Error ? e.message : 'Device activation failed'); }
+    finally { setBusy(false); }
+  };
+  return <SetupPageFrame active="setup-device" title="Device Activation" description="Register this installation using the Business Suite." navigate={navigate} onBack={() => navigate('setup-roles')} onContinue={activated && !busy ? () => navigate('setup-finish') : undefined} continueLabel="Review Finish Setup">
     <div className="setup-columns">
-      <Panel title="Device Information" description="Information shown by the desktop application after integration.">
-        <dl className="device-details"><div><dt>Device Name</dt><dd>Local Preview Device</dd></div><div><dt>Device ID</dt><dd>Not connected</dd></div><div><dt>Operating System</dt><dd>Browser preview</dd></div><div><dt>Activation Status</dt><dd><StatusBadge status="Not Activated" /></dd></div></dl>
+      <Panel title="Device Information" description="Activation status verified by the Suite.">
+        <dl className="device-details"><div><dt>Device</dt><dd>Current desktop installation</dd></div><div><dt>Activation Status</dt><dd><StatusBadge status={activated ? 'Active' : 'Not Activated'} /></dd></div></dl>
       </Panel>
-      <Panel title="Activation Preview" description="No activation request will be sent.">
-        <label className="radio-row"><input type="radio" name="activation" checked={activationScope === 'branch'} onChange={() => setActivationScope('branch')} /> Activate for a branch</label>
-        {activationScope === 'branch' && <SelectField label="Select branch" value={branchId} onChange={setBranchId} options={branches.map((item) => item.id)} />}
-        <label className="radio-row"><input type="radio" name="activation" checked={activationScope === 'all'} onChange={() => setActivationScope('all')} /> Preview all branches selection</label>
-        <Button className="full-button" disabled>Activate Device</Button>
-        <p className="muted-caption">Activation remains unavailable until the Business Suite core is connected.</p>
+      <Panel title="Device Registration" description="Register this installation for an active branch.">
+        <label className="form-field"><span>Select branch</span><select value={branchId} disabled={busy || activated} onChange={e => setBranchId(e.target.value)}>{branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>
+        <Button className="full-button" disabled={busy || activated || !branchId} onClick={() => void activate()}>{busy ? 'Registering…' : activated ? 'Activated' : 'Activate Device'}</Button>
+        {error && <p className="form-error" role="alert">{error}</p>}
       </Panel>
     </div>
   </SetupPageFrame>;
