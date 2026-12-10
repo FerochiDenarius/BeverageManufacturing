@@ -19,6 +19,8 @@ class Runtime:
         self.services = tuple(services)
         if not self.services or len(set(self.services)) != len(self.services):
             raise ValueError("Unique services required")
+        if interval <= 0:
+            raise ValueError('Positive interval required')
         self.interval = interval
         self.diagnostics = DiagnosticQueue(self.workspace / "diagnostics.db")
         self.monitor = None
@@ -42,7 +44,11 @@ class Runtime:
                 finally:
                     if engine is not None:
                         engine.dispose()
-            self.diagnostics.flush(self.diagnostic_sink)
+            try:
+                self.diagnostics.flush(self.diagnostic_sink)
+            except Exception:
+                # Spool may be temporarily unavailable; retry next cycle.
+                pass
 
     def start(self):
         if self.monitor is not None:
@@ -67,7 +73,9 @@ class Runtime:
     def close(self):
         self.dispatch_stop.set()
         if self.dispatch_thread is not None:
-            self.dispatch_thread.join()
+            self.dispatch_thread.join(timeout=60)
+            if self.dispatch_thread.is_alive():
+                raise RuntimeError('Dispatcher did not stop; backup refused')
             self.dispatch_thread = None
         if self.monitor is not None:
             self.monitor.close()
