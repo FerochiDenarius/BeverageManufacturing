@@ -6,7 +6,10 @@ import socket
 import sys
 from threading import Event, Thread
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, HTTPException
+from pydantic import BaseModel, Field
+import httpx
+from shared.identity_transport import IdentityTransport
 import uvicorn
 
 from runtime import Runtime
@@ -17,7 +20,15 @@ SERVICES = ("business", "production", "quality", "inventory", "sales",
             "distribution", "finance", "reporting", "synchronization")
 
 
-def host_app(workspace_id, port, token, ready):
+class LoginPayload(BaseModel):
+    username: str = Field(min_length=1, max_length=320)
+    password: str = Field(min_length=1, max_length=1024)
+    branchId: str = Field(min_length=1, max_length=36)
+
+class SessionPayload(BaseModel):
+    token: str = Field(min_length=1, max_length=128)
+
+def host_app(workspace_id, port, token, ready, authority=None):
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.get("/health")
@@ -28,6 +39,39 @@ def host_app(workspace_id, port, token, ready):
             raise HTTPException(503, "Runtime unavailable")
         return {"port": port, "workspaceId": workspace_id, "industryId": INDUSTRY}
 
+    def forward(request, operation):
+        require_service_token(request, token)
+        if authority is None or not ready():
+            raise HTTPException(503, "Identity authority unavailable")
+        try:
+            return operation()
+        except httpx.HTTPStatusError as error:
+            status = error.response.status_code
+            raise HTTPException(status if status in (401, 403, 429) else 503,
+                                "Authentication request rejected") from None
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(503, "Identity authority unavailable") from None
+
+    @app.post("/internal/auth/login")
+    def login(payload: LoginPayload, request: Request):
+        return forward(request, lambda: authority.login(payload.username, payload.password, payload.branchId))
+
+    @app.post("/internal/auth/logout")
+    def logout(payload: SessionPayload, request: Request):
+        def operation():
+            authority.logout(payload.token)
+            return {"ok": True}
+        return forward(request, operation)
+
+    @app.post("/internal/auth/introspect")
+    def introspect(payload: SessionPayload, request: Request):
+        def operation():
+            result = authority.introspect(payload.token)
+            if result is not None and (result.get("workspace_id") != workspace_id or result.get("industry") != INDUSTRY):
+                raise ValueError("Identity scope mismatch")
+            return result
+        return forward(request, operation)
+
     return app
 
 
@@ -37,6 +81,9 @@ def main():
     directory = Path(os.environ.get("YENKASA_DATA_DIR", ""))
     if not token or not workspace_id or not directory.is_absolute() or os.environ.get("YENKASA_WORKSPACE_INDUSTRY") != INDUSTRY:
         raise RuntimeError("Suite host context required")
+    authority_token = os.environ.pop("YENKASA_IDENTITY_AUTHORITY_TOKEN", "")
+    authority_port = os.environ.pop("YENKASA_IDENTITY_AUTHORITY_PORT", "")
+    authority = IdentityTransport(int(authority_port), authority_token)
     parent_closed = Event()
 
     def watch_parent():
@@ -65,7 +112,7 @@ def main():
                     )
                 except (KeyError, LookupError):
                     return False
-            server = uvicorn.Server(uvicorn.Config(host_app(workspace_id, port, token, ready),
+            server = uvicorn.Server(uvicorn.Config(host_app(workspace_id, port, token, ready, authority),
                                                    log_config=None, access_log=False))
             def shutdown():
                 parent_closed.wait()
