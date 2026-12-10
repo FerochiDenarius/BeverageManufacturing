@@ -36,6 +36,11 @@ def main():
                     raise RuntimeError("Packaged runtime not ready")
                 assert response.json() == {"port": port, "workspaceId": "smoke", "industryId": "BEVERAGE_WATER_MANUFACTURING"}
                 assert client.get(url).status_code in (401,403)
+                # Exercise the actual packaged gateway's authentication boundary.
+                auth_url = f"http://127.0.0.1:{port}/internal/auth/introspect"
+                assert client.post(auth_url, json={"token": "smoke"}).status_code in (401, 403)
+                assert client.post(auth_url, json={"token": ""}, headers={"Authorization": "Bearer "+token}).status_code == 422
+
             assert len(list(Path(directory).glob("services/*/service.db"))) == 9
         finally:
             process.stdin.close()
