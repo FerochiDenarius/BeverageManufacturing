@@ -56,6 +56,18 @@ class IdentityTransport:
             response.raise_for_status()
             return response.json()
 
+    def subscription(self, operation, session, payload=None):
+        routes = {"plans": "GET", "history": "GET", "entitlement": "GET", "quote": "POST", "evidence": "POST"}
+        if operation not in routes or not isinstance(session, str) or not 1 <= len(session) <= 128:
+            raise ValueError("Invalid subscription request")
+        method = routes[operation]
+        with httpx.Client(timeout=30, trust_env=False, follow_redirects=False, transport=self._transport) as client:
+            response = client.request(method, self._base.removesuffix("identity/") + "subscription/" + operation,
+                headers={"Authorization": "Bearer " + self._credential, "X-Industry-Session": session},
+                **({"json": payload} if method == "POST" else {}))
+            response.raise_for_status()
+            return response.json()
+
     def enqueue(self, event):
         from .diagnostics import SERVICES, CODES
         if event.service not in SERVICES or event.code not in CODES:
