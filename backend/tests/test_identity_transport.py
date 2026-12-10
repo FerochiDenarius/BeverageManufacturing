@@ -8,8 +8,9 @@ def test_identity_transport():
         assert request.url.host == "127.0.0.1"
         assert request.headers["Authorization"] == "Bearer " + "a"*64
         calls.append(request.url.path.rsplit("/", 1)[-1])
-        return httpx.Response(200, json={"token": "session"} if calls[-1] == "login" else
-                              {"ok": True} if calls[-1] == "logout" else None)
+        if calls[-1] == "introspect":
+            return httpx.Response(200, content=b"null", headers={"Content-Type": "application/json"})
+        return httpx.Response(200, json={"token": "session"} if calls[-1] == "login" else {"ok": True})
     authority = IdentityTransport(8765, "a"*64, httpx.MockTransport(handle))
     assert authority.login("user", "password", "branch")["token"] == "session"
     assert authority.introspect("session") is None
