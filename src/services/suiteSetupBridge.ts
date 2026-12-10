@@ -1,4 +1,4 @@
-type SetupOperation = 'status' | 'company' | 'owner' | 'owner-security' | 'owner-login' | 'create-branch' | 'list-branches' | 'device';
+type SetupOperation = 'status' | 'company' | 'owner' | 'owner-security' | 'owner-login' | 'create-branch' | 'list-branches' | 'roles' | 'device';
 type AuthOperation = 'login' | 'owner-login' | 'logout' | 'introspect';
 interface BeverageBridge {
   setup(operation: SetupOperation, payload: Record<string, unknown>, ownerSession?: string): Promise<unknown>;
@@ -38,6 +38,7 @@ export class SuiteSetupBridge {
   async createBranch(payload: Record<string, unknown>) { return bridge().setup('create-branch', payload, this.ownerSession); }
   async listBranches() { return bridge().setup('list-branches', {}, this.ownerSession); }
   async activateDevice(payload: Record<string, unknown>) { return bridge().setup('device', payload, this.ownerSession); }
+  async roles() { return bridge().setup('roles', {}, this.ownerSession) as Promise<Array<{role: string; permissions: string[]}>>; }
   clearSession() { this.ownerSession = ''; }
 }
 
