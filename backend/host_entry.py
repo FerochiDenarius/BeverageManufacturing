@@ -25,6 +25,10 @@ class LoginPayload(BaseModel):
     password: str = Field(min_length=1, max_length=1024)
     branchId: str = Field(min_length=1, max_length=36)
 
+class OwnerLoginPayload(BaseModel):
+    username: str = Field(min_length=1, max_length=320)
+    password: str = Field(min_length=1, max_length=1024)
+
 class SessionPayload(BaseModel):
     token: str = Field(min_length=1, max_length=128)
 
@@ -55,6 +59,10 @@ def host_app(workspace_id, port, token, ready, authority=None):
     @app.post("/internal/auth/login")
     def login(payload: LoginPayload, request: Request):
         return forward(request, lambda: authority.login(payload.username, payload.password, payload.branchId))
+
+    @app.post("/internal/auth/owner-login")
+    def owner_login(payload: OwnerLoginPayload, request: Request):
+        return forward(request, lambda: authority.owner_login(payload.username, payload.password))
 
     @app.post("/internal/auth/logout")
     def logout(payload: SessionPayload, request: Request):
