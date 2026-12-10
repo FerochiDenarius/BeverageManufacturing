@@ -12,6 +12,7 @@ import time
 from uuid import uuid4
 import httpx
 from .discovery import Discovery, Endpoint
+from shared.service_security import new_service_token
 
 
 @dataclass
@@ -30,6 +31,7 @@ class Supervisor:
         self.workspace_id = workspace_id
         self.timeout = timeout
         self.discovery = Discovery()
+        self.credentials: dict[str, str] = {}
         self.children: dict[str, Child] = {}
         self.closed = False
         self.restarts: dict[str, int] = {}
@@ -40,6 +42,7 @@ class Supervisor:
         if not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", name):
             raise ValueError("Invalid service name")
         generation = uuid4().hex
+        token = new_service_token()
         data = self.workspace / "services" / name
         data.mkdir(parents=True, exist_ok=True)
         # Allowlist runtime variables; do not inherit another workspace's credentials.
@@ -47,7 +50,8 @@ class Supervisor:
         env = {k: v for k, v in os.environ.items() if k.upper() in keys}
         env.update(YENKASA_WORKSPACE_ID=self.workspace_id,
                    YENKASA_WORKSPACE_INDUSTRY="BEVERAGE_WATER_MANUFACTURING",
-                   YENKASA_DATA_DIR=str(data), PYTHONUNBUFFERED="1")
+                   YENKASA_DATA_DIR=str(data), PYTHONUNBUFFERED="1",
+                   YENKASA_INTERNAL_TOKEN=token)
         process = subprocess.Popen(
             [sys.executable, "-m", "supervisor.worker", "--name", name, "--generation", generation],
             cwd=Path(__file__).resolve().parents[1], env=env,
@@ -74,8 +78,9 @@ class Supervisor:
             while time.monotonic() < deadline:
                 if process.poll() is not None:
                     raise RuntimeError("Service exited during startup")
-                if self._healthy(endpoint):
+                if self._healthy(endpoint, token):
                     self.children[name] = Child(process, endpoint)
+                    self.credentials[generation] = token
                     self.discovery.publish(endpoint)
                     return endpoint
                 time.sleep(0.1)
@@ -85,10 +90,10 @@ class Supervisor:
             raise
 
     @staticmethod
-    def _healthy(endpoint: Endpoint) -> bool:
+    def _healthy(endpoint: Endpoint, token: str) -> bool:
         try:
             with httpx.Client(timeout=0.5, trust_env=False) as client:
-                response = client.get(endpoint.url + "/health")
+                response = client.get(endpoint.url + "/health", headers={"Authorization": "Bearer " + token})
                 return response.status_code == 200 and response.json() == {
                     "status": "ok", "service": endpoint.name, "generation": endpoint.generation}
         except (httpx.HTTPError, ValueError):
@@ -109,6 +114,7 @@ class Supervisor:
     def stop(self, name: str) -> None:
         child = self.children[name]
         self.discovery.withdraw(name, child.endpoint.generation)
+        self.credentials.pop(child.endpoint.generation, None)
         self._terminate(child.process)
         del self.children[name]
 
@@ -116,7 +122,7 @@ class Supervisor:
         """One monitoring tick; bounded recovery, no infinite restart loop."""
         result = {}
         for name, child in list(self.children.items()):
-            if child.process.poll() is None and self._healthy(child.endpoint):
+            if child.process.poll() is None and self._healthy(child.endpoint, self.credentials.get(child.endpoint.generation, '')):
                 result[name] = "healthy"
                 continue
             self.stop(name)
