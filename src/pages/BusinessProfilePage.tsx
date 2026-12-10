@@ -5,6 +5,8 @@ import type { BusinessProfile } from '../domain/models';
 import { industryIdentity, sampleBusinessProfile } from '../data/businessProfile';
 import { Button, LoadingState, PreviewNote } from '../components/ui';
 
+import { suiteSetup } from '../services/suiteSetupBridge';
+
 const colorOptions = ['#1458c8', '#087e67', '#673ab7', '#c34c22', '#0b2c58'];
 
 export function BusinessProfilePage({ service, navigate, notify, onBrandChange }: PageProps) {
@@ -41,10 +43,9 @@ export function BusinessProfilePage({ service, navigate, notify, onBrandChange }
     event.preventDefault();
     setBusy(true);
     try {
-      await service.saveBusinessProfile(profile);
-      await service.saveSetupDraft({ profile });
-      notify({ tone: 'info', text: 'Profile draft updated in preview memory only.' });
-      navigate('setup-factory');
+      await suiteSetup.saveCompany({ registeredName: profile.registeredName, tradingName: profile.tradingName, category: profile.businessType, email: profile.email, phone: profile.phone, address: profile.mainPlant, country: 'Ghana', currency: 'GHS', timezone: 'Africa/Accra', brandColor: profile.brandColor, tagline: profile.tagline, industryProfile: 'BEVERAGE_WATER_MANUFACTURING' });
+      notify({ tone: 'info', text: 'Business profile saved.' });
+      navigate('setup-owner');
     } catch (error) {
       notify({ tone: 'error', text: error instanceof Error ? error.message : 'Unable to update the preview profile.' });
     } finally { setBusy(false); }
