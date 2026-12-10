@@ -52,8 +52,12 @@ class Supervisor:
                    YENKASA_WORKSPACE_INDUSTRY="BEVERAGE_WATER_MANUFACTURING",
                    YENKASA_DATA_DIR=str(data), PYTHONUNBUFFERED="1",
                    YENKASA_INTERNAL_TOKEN=token)
+        command = ([sys.executable, "--worker"] if getattr(sys, "frozen", False) else
+                   [sys.executable, "-m", "supervisor.worker"])
+        if getattr(sys, "frozen", False):
+            env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
         process = subprocess.Popen(
-            [sys.executable, "-m", "supervisor.worker", "--name", name, "--generation", generation],
+            command + ["--name", name, "--generation", generation],
             cwd=Path(__file__).resolve().parents[1], env=env,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             text=True,
