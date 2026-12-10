@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { AppShell, type Theme } from './components/AppShell';
 import { Toast } from './components/ui';
-import { routeFromHash, type AppRoute, type ToastMessage } from './domain/navigation';
+import { routeFromHash, routePaths, type AppRoute, type ToastMessage } from './domain/navigation';
 import { MockIndustryService } from './services/mockIndustryService';
 import { BusinessProfilePage } from './pages/BusinessProfilePage';
 import { DeviceActivationPage, FactoryBranchPage, FinishSetupPage, OwnerSetupPage, RolesSetupPage } from './pages/setup/SetupPages';
@@ -10,10 +10,15 @@ import { InventoryPage, ProductsPage, ProductionPage, QualityPage, RawMaterialsP
 import { CashierPage, DistributionPage, SalesPage } from './pages/operations/SalesPages';
 import { EntityPage, FinancePage, ReportsPage, SettingsPage } from './pages/operations/AdminPages';
 import { sampleBusinessProfile } from './data/businessProfile';
+import { suiteSetup } from './services/suiteSetupBridge';
 
 export function App() {
   const service = useMemo(() => new MockIndustryService(), []);
   const [route, setRoute] = useState<AppRoute>(() => routeFromHash(window.location.hash));
+  const inSuite = suiteSetup.isAvailable();
+  const [starting, setStarting] = useState(() => inSuite && !window.location.hash);
+  const [startupError, setStartupError] = useState('');
+  const [startupAttempt, setStartupAttempt] = useState(0);
   const [toast, setToast] = useState<ToastMessage>();
   const [brandColor, setBrandColor] = useState(sampleBusinessProfile.brandColor);
   const [theme, setTheme] = useState<Theme>(() => {
@@ -22,28 +27,40 @@ export function App() {
   });
 
   useEffect(() => {
-    if (!window.location.hash) window.location.hash = '#/setup/profile';
     const updateRoute = () => setRoute(routeFromHash(window.location.hash));
     window.addEventListener('hashchange', updateRoute);
     return () => window.removeEventListener('hashchange', updateRoute);
   }, []);
 
   useEffect(() => {
+    if (!inSuite || window.location.hash) return;
+    let active = true;
+    void suiteSetup.status().then(status => {
+      if (!active) return;
+      const firstRoute = status.organisationConfigured ? 'setup-owner' : 'setup-profile';
+      window.location.hash = `#${routePaths[firstRoute]}`;
+      setRoute(firstRoute);
+    }).catch(() => {
+      if (active) setStartupError('Could not read Beverage setup status from Business Suite.');
+    }).finally(() => { if (active) setStarting(false); });
+    return () => { active = false; };
+  }, [inSuite, startupAttempt]);
+
+  useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try { localStorage.setItem('drinks-manufacturing.theme', theme); } catch { /* Theme remains available for this session. */ }
   }, [theme]);
 
-  const navigate = useCallback((next: AppRoute) => { window.location.hash = `#${({
-    'setup-profile': '/setup/profile', 'setup-factory': '/setup/factory', 'setup-owner': '/setup/owner',
-    'setup-roles': '/setup/roles', 'setup-device': '/setup/device', 'setup-finish': '/setup/finish',
-    dashboard: '/dashboard', products: '/products', 'raw-materials': '/raw-materials', production: '/production',
-    quality: '/quality', inventory: '/inventory', purchasing: '/purchasing', sales: '/sales', cashier: '/cashier',
-    distribution: '/distribution', customers: '/customers', suppliers: '/suppliers', expenses: '/expenses',
-    finance: '/finance', staff: '/staff', reports: '/reports', settings: '/settings',
-  } as Record<AppRoute, string>)[next]}`; }, []);
+  const navigate = useCallback((next: AppRoute) => { window.location.hash = `#${routePaths[next]}`; }, []);
   const notify = useCallback((message: ToastMessage) => { setToast(message); window.setTimeout(() => setToast(undefined), 4200); }, []);
 
   const props = { service, navigate, notify, onBrandChange: setBrandColor };
+  if (starting) return <main className="setup-main" role="status">Loading Beverage workspace…</main>;
+  if (startupError) return <main className="setup-main"><p role="alert">{startupError}</p><button type="button" onClick={() => {
+    setStartupError('');
+    setStarting(true);
+    setStartupAttempt(attempt => attempt + 1);
+  }}>Retry</button></main>;
   const isSetup = route.startsWith('setup-');
   if (isSetup) {
     const setupPage = route === 'setup-profile' ? <BusinessProfilePage {...props} />
@@ -54,6 +71,8 @@ export function App() {
               : <FinishSetupPage {...props} />;
     return <div className="app-root" style={{ '--brand-color': brandColor } as CSSProperties}>{setupPage}{toast && <Toast {...toast} onClose={() => setToast(undefined)} />}</div>;
   }
+
+  if (inSuite) return <FinishSetupPage {...props} />;
 
   const page = route === 'dashboard' ? <DashboardPage {...props} />
     : route === 'products' ? <ProductsPage {...props} />

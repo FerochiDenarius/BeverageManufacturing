@@ -1,5 +1,5 @@
 import { useEffect, useState, type ChangeEvent, type CSSProperties, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Building2, Check, CheckCircle2, Droplets, ImagePlus, Info, Mail, MapPin, Palette, Phone, ShieldCheck, Upload } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Building2, Check, Droplets, ImagePlus, Info, Mail, MapPin, Palette, Phone, ShieldCheck, Upload } from 'lucide-react';
 import type { AppRoute, PageProps } from '../domain/navigation';
 import type { BusinessProfile } from '../domain/models';
 import { industryIdentity, sampleBusinessProfile } from '../data/businessProfile';
@@ -10,19 +10,25 @@ import { suiteSetup } from '../services/suiteSetupBridge';
 const colorOptions = ['#1458c8', '#087e67', '#673ab7', '#c34c22', '#0b2c58'];
 
 export function BusinessProfilePage({ service, navigate, notify, onBrandChange }: PageProps) {
-  const [profile, setProfile] = useState<BusinessProfile>(sampleBusinessProfile);
+  const inSuite = suiteSetup.isAvailable();
+  const [profile, setProfile] = useState<BusinessProfile>(() => inSuite ? {
+    registeredName: '', tradingName: '', businessType: sampleBusinessProfile.businessType,
+    email: '', phone: '', mainPlant: '', tagline: '', brandColor: sampleBusinessProfile.brandColor,
+  } : sampleBusinessProfile);
   const [logoPreview, setLogoPreview] = useState('');
+  const [logoFile, setLogoFile] = useState<File>();
   const [logoError, setLogoError] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!inSuite);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (inSuite) return;
     let active = true;
     service.getBusinessProfile().then((data) => { if (active) setProfile(data); }).catch(() => {
       if (active) notify({ tone: 'error', text: 'Could not load the sample profile. The example values are shown instead.' });
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [service, notify]);
+  }, [service, notify, inSuite]);
 
   useEffect(() => () => { if (logoPreview) URL.revokeObjectURL(logoPreview); }, [logoPreview]);
 
@@ -36,6 +42,7 @@ export function BusinessProfilePage({ service, navigate, notify, onBrandChange }
       return;
     }
     setLogoError('');
+    setLogoFile(file);
     setLogoPreview(URL.createObjectURL(file));
   };
 
@@ -43,11 +50,14 @@ export function BusinessProfilePage({ service, navigate, notify, onBrandChange }
     event.preventDefault();
     setBusy(true);
     try {
-      await suiteSetup.saveCompany({ registeredName: profile.registeredName, tradingName: profile.tradingName, category: profile.businessType, email: profile.email, phone: profile.phone, address: profile.mainPlant, country: 'Ghana', currency: 'GHS', timezone: 'Africa/Accra', brandColor: profile.brandColor, tagline: profile.tagline, industryProfile: 'BEVERAGE_WATER_MANUFACTURING' });
+      if (inSuite) {
+        const logoRef = logoFile ? await readLogo(logoFile) : '';
+        await suiteSetup.saveCompany({ registeredName: profile.registeredName, tradingName: profile.tradingName, category: profile.businessType, email: profile.email, phone: profile.phone, address: profile.mainPlant, country: 'Ghana', currency: 'GHS', timezone: 'Africa/Accra', brandColor: profile.brandColor, tagline: profile.tagline, logoRef, industryProfile: industryIdentity.id });
+      } else await service.saveBusinessProfile(profile);
       notify({ tone: 'info', text: 'Business profile saved.' });
       navigate('setup-owner');
     } catch (error) {
-      notify({ tone: 'error', text: error instanceof Error ? error.message : 'Unable to update the preview profile.' });
+      notify({ tone: 'error', text: error instanceof Error ? error.message : 'Unable to save the business profile.' });
     } finally { setBusy(false); }
   };
 
@@ -59,7 +69,7 @@ export function BusinessProfilePage({ service, navigate, notify, onBrandChange }
         <div className="heading-copy"><div className="eyebrow">BUSINESS SETUP · STEP 1 OF 6</div><h1>Business Profile &amp; Branding</h1><p>Add the business details and brand identity shown across your workspace.</p></div>
         <div className="suite-badge"><ShieldCheck size={17} /> Yenkasa Business Suite</div>
       </header>
-      <PreviewNote><Info size={16} /><span><strong>Preview mode.</strong> Sample values are editable and kept in memory only.</span></PreviewNote>
+      {!inSuite && <PreviewNote><Info size={16} /><span><strong>Preview mode.</strong> Sample values are editable and kept in memory only.</span></PreviewNote>}
       {loading ? <LoadingState label="Loading sample profile…" /> : <form onSubmit={submit}>
         <div className="profile-layout">
           <section className="panel business-panel" aria-labelledby="business-details-title">
@@ -68,9 +78,9 @@ export function BusinessProfilePage({ service, navigate, notify, onBrandChange }
               <ProfileField label="Registered Business Name" value={profile.registeredName} onChange={(value) => update('registeredName', value)} required wide />
               <ProfileField label="Trading Name" value={profile.tradingName} onChange={(value) => update('tradingName', value)} required />
               <label className="form-field"><span>Business Type <i>*</i></span><select value={profile.businessType} required onChange={(event) => update('businessType', event.target.value)}><option>Bottled water and beverages</option><option>Sachet water</option><option>Soft drinks</option><option>Juice and other beverages</option></select></label>
-              <ProfileField label="Business Email" value={profile.email} onChange={(value) => update('email', value)} type="email" icon={<Mail size={16} />} />
-              <ProfileField label="Phone Number" value={profile.phone} onChange={(value) => update('phone', value)} icon={<Phone size={16} />} />
-              <ProfileField label="Main Plant Location" value={profile.mainPlant} onChange={(value) => update('mainPlant', value)} icon={<MapPin size={16} />} wide />
+              <ProfileField label="Business Email" value={profile.email} onChange={(value) => update('email', value)} type="email" icon={<Mail size={16} />} required={inSuite} />
+              <ProfileField label="Phone Number" value={profile.phone} onChange={(value) => update('phone', value)} icon={<Phone size={16} />} required={inSuite} />
+              <ProfileField label="Main Plant Location" value={profile.mainPlant} onChange={(value) => update('mainPlant', value)} icon={<MapPin size={16} />} wide required={inSuite} />
               <ProfileField label="Short Tagline" value={profile.tagline} onChange={(value) => update('tagline', value)} wide />
             </div>
           </section>
@@ -89,16 +99,25 @@ export function BusinessProfilePage({ service, navigate, notify, onBrandChange }
             <section className="brand-card" aria-label="Brand preview"><div className="brand-card-label">BRAND PREVIEW</div><div className="preview-brand-row"><span className="preview-mark" style={{ backgroundColor: profile.brandColor }}><Droplets size={19} /></span><span className="preview-business-name">{profile.tradingName || 'Your Business Name'}<small>{profile.businessType}</small></span></div>{profile.tagline && <p className="preview-tagline">{profile.tagline}</p>}</section>
           </aside>
         </div>
-        <footer className="page-actions"><Button variant="secondary" disabled><ArrowLeft size={16} /> Back</Button><div className="action-caption"><CheckCircle2 size={16} /> Preview progress only; no account setup is performed.</div><Button type="submit" disabled={busy}>{busy ? 'Updating preview…' : 'Continue'} <ArrowRight size={16} /></Button></footer>
+        <footer className="page-actions"><Button variant="secondary" disabled><ArrowLeft size={16} /> Back</Button><Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Continue'} <ArrowRight size={16} /></Button></footer>
       </form>}
     </main>
   </div>;
 }
 
+function readLogo(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read the logo.'));
+    reader.onerror = () => reject(new Error('Could not read the logo.'));
+    reader.readAsDataURL(file);
+  });
+}
+
 function SetupRail({ active, navigate }: { active: AppRoute; navigate: PageProps['navigate'] }) {
   const steps: Array<{ title: string; route: AppRoute }> = [
-    { title: 'Business Profile & Branding', route: 'setup-profile' }, { title: 'Factory & Branch Setup', route: 'setup-factory' },
-    { title: 'Owner Account', route: 'setup-owner' }, { title: 'Roles & Permissions', route: 'setup-roles' },
+    { title: 'Business Profile & Branding', route: 'setup-profile' }, { title: 'Owner Account', route: 'setup-owner' },
+    { title: 'Factory & Branch Setup', route: 'setup-factory' }, { title: 'Roles & Permissions', route: 'setup-roles' },
     { title: 'Device Activation', route: 'setup-device' }, { title: 'Finish Setup', route: 'setup-finish' },
   ];
   const activeIndex = steps.findIndex((step) => step.route === active);
@@ -111,11 +130,11 @@ function SetupRail({ active, navigate }: { active: AppRoute; navigate: PageProps
 }
 
 export function SetupPageFrame({ active, title, description, children, navigate, onBack, onContinue, continueLabel = 'Continue' }: { active: AppRoute; title: string; description: string; children: ReactNode; navigate: PageProps['navigate']; onBack?: () => void; onContinue?: () => void; continueLabel?: string }) {
-  const index = ({ 'setup-profile': 0, 'setup-factory': 1, 'setup-owner': 2, 'setup-roles': 3, 'setup-device': 4, 'setup-finish': 5 } as Record<string, number>)[active] ?? 0;
+  const index = ({ 'setup-profile': 0, 'setup-owner': 1, 'setup-factory': 2, 'setup-roles': 3, 'setup-device': 4, 'setup-finish': 5 } as Record<string, number>)[active] ?? 0;
   return <div className="setup-shell"><SetupRail active={active} navigate={navigate} />
-    <main className="setup-main"><header className="page-heading"><div className="heading-icon"><Building2 size={27} /></div><div className="heading-copy"><div className="eyebrow">BUSINESS SETUP · STEP {index + 1} OF 6</div><h1>{title}</h1><p>{description}</p></div><div className="suite-badge"><ShieldCheck size={17} /> Yenkasa Business Suite</div></header><PreviewNote />
+    <main className="setup-main"><header className="page-heading"><div className="heading-icon"><Building2 size={27} /></div><div className="heading-copy"><div className="eyebrow">BUSINESS SETUP · STEP {index + 1} OF 6</div><h1>{title}</h1><p>{description}</p></div><div className="suite-badge"><ShieldCheck size={17} /> Yenkasa Business Suite</div></header>{!suiteSetup.isAvailable() && <PreviewNote />}
       <div className="setup-page-content">{children}</div>
-      {(onBack || onContinue) && <footer className="page-actions"><Button variant="secondary" onClick={onBack} disabled={!onBack}><ArrowLeft size={16} /> Back</Button><div className="action-caption">Setup actions are local preview only.</div><Button onClick={onContinue} disabled={!onContinue}>{continueLabel} <ArrowRight size={16} /></Button></footer>}
+      {(onBack || onContinue) && <footer className="page-actions"><Button variant="secondary" onClick={onBack} disabled={!onBack}><ArrowLeft size={16} /> Back</Button><Button onClick={onContinue} disabled={!onContinue}>{continueLabel} <ArrowRight size={16} /></Button></footer>}
     </main>
   </div>;
 }

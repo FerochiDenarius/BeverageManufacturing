@@ -6,7 +6,7 @@ import { packagingUnits, productionLines } from '../../data/mockData';
 import { SetupPageFrame } from '../BusinessProfilePage';
 import { Button, DataTable, Panel, StatusBadge, TextField } from '../../components/ui';
 
-import { suiteSetup } from '../../services/suiteSetupBridge';
+import { suiteSetup, type SetupStatus } from '../../services/suiteSetupBridge';
 
 
 export function FactoryBranchPage({ navigate, notify }: PageProps) {
@@ -71,37 +71,59 @@ export function OwnerSetupPage({ service, navigate, notify }: PageProps) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
+  const [status, setStatus] = useState<SetupStatus>();
+  const [busy, setBusy] = useState(false);
   useEffect(() => { service.getSetupDraft().then(setDraft); }, [service]);
+  useEffect(() => {
+    let active = true;
+    void suiteSetup.status().then(value => { if (active) setStatus(value); }).catch(() => {
+      if (active) setError('Business Suite setup status is unavailable.');
+    });
+    return () => { active = false; };
+  }, []);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (password.length < 8) { setError('Use at least 8 characters in the password preview.'); return; }
-    if (password !== confirmPassword) { setError('The password entries do not match.'); return; }
+    if (busy || authenticated || !status?.organisationConfigured) return;
+    if (!status.ownerConfigured && password.length < 8) { setError('Use at least 8 characters.'); return; }
+    if (!status.ownerConfigured && password !== confirmPassword) { setError('The password entries do not match.'); return; }
+    setBusy(true);
     try {
-      const status = await suiteSetup.status();
       if (!status.ownerConfigured) {
         await suiteSetup.saveOwner({ fullName, role: 'Business Owner', phone, email });
         const security = await suiteSetup.saveOwnerSecurity({ username, email, password }) as { recoveryCodes?: string[] };
         if (security.recoveryCodes?.length) {
           setRecoveryCodes(security.recoveryCodes);
         }
+        setStatus({ ...status, ownerConfigured: true });
       }
       await suiteSetup.login(username, password);
       setPassword(''); setConfirmPassword(''); setError('');
       setAuthenticated(true);
       notify({ tone: 'info', text: 'Owner authenticated.' });
     } catch (e) { setError(e instanceof Error ? e.message : 'Owner setup failed'); }
+    finally { setBusy(false); }
   };
-  return <SetupPageFrame active="setup-owner" title="Owner Account Setup" description="Create or authenticate the business owner." navigate={navigate} onBack={() => navigate('setup-profile')} onContinue={() => authenticated ? navigate('setup-factory') : document.getElementById('owner-preview-submit')?.click()}>
+  const canSubmit = status?.organisationConfigured && !busy;
+  return <SetupPageFrame active="setup-owner" title={status?.ownerConfigured ? 'Owner Sign In' : 'Owner Account Setup'} description={status?.ownerConfigured ? 'Sign in with your Suite owner credentials.' : 'Set up the business owner account.'} navigate={navigate} onBack={() => navigate('setup-profile')} onContinue={canSubmit ? () => authenticated ? navigate('setup-factory') : document.getElementById('owner-submit')?.click() : undefined} continueLabel={status?.ownerConfigured && !authenticated ? 'Sign In' : 'Continue'}>
     <form id="owner-form" onSubmit={submit} className="setup-columns">
       <Panel title="Account Information" description="Enter the owner account details.">
-        <div className="setup-form-grid"><TextField label="Full Name" value={fullName} onChange={setFullName} required /><TextField label="Username" value={username} onChange={setUsername} required /><TextField label="Email Address" type="email" value={email} onChange={setEmail} required /><TextField label="Phone Number" type="tel" value={phone} onChange={setPhone} required /><TextField label="Password" type="password" value={password} onChange={setPassword} placeholder="At least 8 characters" /><TextField label="Confirm Password" type="password" value={confirmPassword} onChange={setConfirmPassword} placeholder="Re-enter password" /></div>
+        <div className="setup-form-grid">
+          {status && !status.ownerConfigured && <>
+            <TextField label="Full Name" value={fullName} onChange={setFullName} required />
+            <TextField label="Email Address" type="email" value={email} onChange={setEmail} required />
+            <TextField label="Phone Number" type="tel" value={phone} onChange={setPhone} required />
+          </>}
+          <TextField label={status?.ownerConfigured ? 'Username or Email' : 'Username'} value={username} onChange={setUsername} required disabled={!canSubmit || authenticated} />
+          <TextField label="Password" type="password" value={password} onChange={setPassword} required disabled={!canSubmit || authenticated} />
+          {status && !status.ownerConfigured && <TextField label="Confirm Password" type="password" value={confirmPassword} onChange={setConfirmPassword} required />}
+        </div>
         {error && <p className="form-error" role="alert">{error}</p>}
         {recoveryCodes.length > 0 && <div role="alert"><strong>Save these recovery codes securely before continuing.</strong><pre>{recoveryCodes.join('\n')}</pre></div>}
-        <button id="owner-preview-submit" className="visually-hidden" type="submit">Continue</button>
+        <button id="owner-submit" className="visually-hidden" type="submit" disabled={!canSubmit || authenticated}>Submit owner credentials</button>
       </Panel>
       <div className="setup-aside-stack">
         <Panel title="Profile Photo" description="Photo upload is not connected in this preview."><div className="profile-placeholder"><UserRound size={52} /></div><Button variant="secondary" disabled>Upload Photo</Button><p className="muted-caption">PNG or JPG · up to 2 MB</p></Panel>
-        <Panel title="Security Options"><div className="setting-row"><Shield size={17} /><span>Require a strong password</span><input aria-label="Require a strong password" type="checkbox" checked readOnly /></div><div className="setting-row"><CircleHelp size={17} /><span>Automatic logout</span><select aria-label="Automatic logout" defaultValue="30 minutes"><option>15 minutes</option><option>30 minutes</option><option>1 hour</option></select></div><p className="muted-caption">Preview settings only. Authentication is not enabled.</p></Panel>
+        <Panel title="Account Security"><div className="setting-row"><Shield size={17} /><span>Business Suite verifies owner credentials.</span></div><div className="setting-row"><CircleHelp size={17} /><span>Keep the recovery codes issued during account creation.</span></div></Panel>
         {draft.ownerName && <p className="muted-caption">Current draft: {draft.ownerName}</p>}
       </div>
     </form>
@@ -161,7 +183,39 @@ export function DeviceActivationPage({ navigate, notify }: PageProps) {
   </SetupPageFrame>;
 }
 
-export function FinishSetupPage({ service, navigate }: PageProps) {
+function SuiteSetupSummary({ navigate }: Pick<PageProps, 'navigate'>) {
+  const [status, setStatus] = useState<SetupStatus>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void suiteSetup.status().then(value => { if (active) setStatus(value); }).catch(() => {
+      if (active) setFailed(true);
+    });
+    return () => { active = false; };
+  }, []);
+  const checks = status ? [
+    ['Business Profile', status.organisationConfigured],
+    ['Owner Account', status.ownerConfigured],
+    ['Factory or Branch', status.activeBranchCount > 0],
+    ['Device Activation', status.deviceActivated],
+    ['Subscription Verification', status.subscriptionVerified],
+  ] as const : [];
+
+  return <SetupPageFrame active="setup-finish" title="Review Setup" description="Check the setup information verified by Business Suite." navigate={navigate} onBack={() => navigate('setup-device')}>
+    <Panel title="Setup Status">
+      {failed && <p role="alert">Business Suite setup status is unavailable.</p>}
+      {!failed && !status && <p role="status">Checking setup status…</p>}
+      <div className="summary-list">{checks.map(([label, complete]) => <div className="summary-row" key={label}><strong>{label}</strong><StatusBadge status={complete ? 'Verified' : 'Pending'} /></div>)}</div>
+      {status && <p>Operational screens are pending integration.</p>}
+    </Panel>
+  </SetupPageFrame>;
+}
+
+export function FinishSetupPage(props: PageProps) {
+  return suiteSetup.isAvailable() ? <SuiteSetupSummary navigate={props.navigate} /> : <PreviewSetupSummary {...props} />;
+}
+
+function PreviewSetupSummary({ service, navigate }: PageProps) {
   const [draft, setDraft] = useState<SetupDraft>({});
   const [branches, setBranches] = useState<Branch[]>([]);
   useEffect(() => { Promise.all([service.getSetupDraft(), service.getBranches()]).then(([savedDraft, savedBranches]) => { setDraft(savedDraft); setBranches(savedBranches); }); }, [service]);

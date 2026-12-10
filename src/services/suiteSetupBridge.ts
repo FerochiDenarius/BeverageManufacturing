@@ -15,16 +15,27 @@ export interface SetupStatus {
   subscriptionVerified: boolean;
   setupComplete: boolean;
 }
+function getBridge(): BeverageBridge | undefined {
+  return (window as unknown as { desktopBridge?: { beverage?: BeverageBridge } }).desktopBridge?.beverage;
+}
 function bridge(): BeverageBridge {
-  const value = (window as unknown as { desktopBridge?: { beverage?: BeverageBridge } }).desktopBridge?.beverage;
+  const value = getBridge();
   if (!value) throw new Error('Business Suite setup connection unavailable');
   return value;
 }
 export class SuiteSetupBridge {
   private ownerSession = '';
+  isAvailable() {
+    return Boolean(getBridge());
+  }
   async status(): Promise<SetupStatus> {
     const result = await bridge().setup('status', {}) as SetupStatus;
-    if (!result || result.industryId !== 'BEVERAGE_WATER_MANUFACTURING' || typeof result.setupComplete !== 'boolean') throw new Error('Invalid setup status');
+    if (!result || result.industryId !== 'BEVERAGE_WATER_MANUFACTURING' ||
+        !Number.isSafeInteger(result.activeBranchCount) || result.activeBranchCount < 0 ||
+        [result.organisationConfigured, result.ownerConfigured, result.deviceActivated,
+          result.identityConfigured, result.subscriptionVerified, result.setupComplete].some(value => typeof value !== 'boolean')) {
+      throw new Error('Invalid setup status');
+    }
     return result;
   }
   async saveCompany(payload: Record<string, unknown>) { return bridge().setup('company', payload, this.ownerSession); }
