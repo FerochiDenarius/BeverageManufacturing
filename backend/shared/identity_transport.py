@@ -31,6 +31,12 @@ class IdentityTransport:
             raise ValueError("Invalid login response")
         return result
 
+    def owner_login(self, username, password):
+        result = self._post("owner-login", {"username": username, "password": password})
+        if not isinstance(result, dict) or not isinstance(result.get("token"), str) or not result["token"]:
+            raise ValueError("Invalid owner login response")
+        return result
+
     def logout(self, token):
         if self._post("logout", {"token": token}) != {"ok": True}:
             raise ValueError("Invalid logout response")
