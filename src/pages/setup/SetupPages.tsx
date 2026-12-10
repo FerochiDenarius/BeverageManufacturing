@@ -6,6 +6,8 @@ import { packagingUnits, productionLines } from '../../data/mockData';
 import { SetupPageFrame } from '../BusinessProfilePage';
 import { Button, DataTable, Panel, SelectField, StatusBadge, TextField } from '../../components/ui';
 
+import { suiteSetup } from '../../services/suiteSetupBridge';
+
 const roleOptions = ['Owner', 'Production Manager', 'Quality Control Officer', 'Stock Manager', 'Sales Cashier', 'Dispatch Officer'];
 
 export function FactoryBranchPage({ service, navigate, notify }: PageProps) {
@@ -53,28 +55,41 @@ export function FactoryBranchPage({ service, navigate, notify }: PageProps) {
 
 export function OwnerSetupPage({ service, navigate, notify }: PageProps) {
   const [draft, setDraft] = useState<SetupDraft>({});
-  const [fullName, setFullName] = useState('Bright Kofi Ofosu Menya');
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('owner');
-  const [email, setEmail] = useState('owner@denariusdrinks.com');
-  const [phone, setPhone] = useState('+233 55 169 9010');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   useEffect(() => { service.getSetupDraft().then(setDraft); }, [service]);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (password && password.length < 8) { setError('Use at least 8 characters in the password preview.'); return; }
+    if (password.length < 8) { setError('Use at least 8 characters in the password preview.'); return; }
     if (password !== confirmPassword) { setError('The password entries do not match.'); return; }
-    await service.saveSetupDraft({ ownerName: fullName, ownerEmail: email });
-    setPassword(''); setConfirmPassword(''); setError('');
-    notify({ tone: 'info', text: 'Owner details are a preview draft only. No account was created.' });
-    navigate('setup-roles');
+    try {
+      const status = await suiteSetup.status();
+      if (!status.ownerConfigured) {
+        await suiteSetup.saveOwner({ fullName, role: 'Business Owner', phone, email });
+        const security = await suiteSetup.saveOwnerSecurity({ username, email, password }) as { recoveryCodes?: string[] };
+        if (security.recoveryCodes?.length) {
+          setRecoveryCodes(security.recoveryCodes);
+        }
+      }
+      await suiteSetup.login(username, password);
+      setPassword(''); setConfirmPassword(''); setError('');
+      setAuthenticated(true);
+      notify({ tone: 'info', text: 'Owner authenticated.' });
+    } catch (e) { setError(e instanceof Error ? e.message : 'Owner setup failed'); }
   };
-  return <SetupPageFrame active="setup-owner" title="Owner Account Setup" description="Preview the primary business owner profile for this workspace." navigate={navigate} onBack={() => navigate('setup-factory')} onContinue={() => document.getElementById('owner-preview-submit')?.click()}>
+  return <SetupPageFrame active="setup-owner" title="Owner Account Setup" description="Create or authenticate the business owner." navigate={navigate} onBack={() => navigate('setup-profile')} onContinue={() => authenticated ? navigate('setup-factory') : document.getElementById('owner-preview-submit')?.click()}>
     <form id="owner-form" onSubmit={submit} className="setup-columns">
-      <Panel title="Account Information" description="These sample fields do not create an account.">
-        <div className="setup-form-grid"><TextField label="Full Name" value={fullName} onChange={setFullName} required /><TextField label="Username" value={username} onChange={setUsername} required /><TextField label="Email Address" type="email" value={email} onChange={setEmail} required /><TextField label="Phone Number" type="tel" value={phone} onChange={setPhone} required /><TextField label="Password Preview" type="password" value={password} onChange={setPassword} placeholder="At least 8 characters" /><TextField label="Confirm Password" type="password" value={confirmPassword} onChange={setConfirmPassword} placeholder="Re-enter password" /></div>
+      <Panel title="Account Information" description="Enter the owner account details.">
+        <div className="setup-form-grid"><TextField label="Full Name" value={fullName} onChange={setFullName} required /><TextField label="Username" value={username} onChange={setUsername} required /><TextField label="Email Address" type="email" value={email} onChange={setEmail} required /><TextField label="Phone Number" type="tel" value={phone} onChange={setPhone} required /><TextField label="Password" type="password" value={password} onChange={setPassword} placeholder="At least 8 characters" /><TextField label="Confirm Password" type="password" value={confirmPassword} onChange={setConfirmPassword} placeholder="Re-enter password" /></div>
         {error && <p className="form-error" role="alert">{error}</p>}
+        {recoveryCodes.length > 0 && <div role="alert"><strong>Save these recovery codes securely before continuing.</strong><pre>{recoveryCodes.join('\n')}</pre></div>}
         <button id="owner-preview-submit" className="visually-hidden" type="submit">Continue</button>
       </Panel>
       <div className="setup-aside-stack">
