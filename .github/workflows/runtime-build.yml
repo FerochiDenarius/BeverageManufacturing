@@ -2,7 +2,14 @@ name: Beverage runtime build
 on:
   push:
     branches: [dev/backend]
-    paths: ['backend/**', '.github/workflows/runtime-build.yml']
+    paths:
+      - 'backend/**'
+      - 'src/**'
+      - 'index.html'
+      - 'package*.json'
+      - 'tsconfig.json'
+      - 'vite.config.ts'
+      - '.github/workflows/runtime-build.yml'
   workflow_dispatch:
 permissions:
   contents: read

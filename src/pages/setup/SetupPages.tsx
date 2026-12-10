@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Check, CheckCircle2, CircleHelp, Factory, Laptop, Plus, Shield, UserRound, Users } from 'lucide-react';
+import { CheckCircle2, CircleHelp, Factory, Laptop, Plus, Shield, UserRound, Users } from 'lucide-react';
 import type { PageProps } from '../../domain/navigation';
 import type { Branch, SetupDraft } from '../../domain/models';
 import { packagingUnits, productionLines } from '../../data/mockData';
 import { SetupPageFrame } from '../BusinessProfilePage';
-import { Button, DataTable, Panel, SelectField, StatusBadge, TextField } from '../../components/ui';
+import { Button, DataTable, Panel, StatusBadge, TextField } from '../../components/ui';
 
 import { suiteSetup } from '../../services/suiteSetupBridge';
 
@@ -116,7 +116,7 @@ export function RolesSetupPage({ navigate }: PageProps) {
     <Panel title="Business Roles" description="Staff permissions are assigned through the Suite authorization system.">
       {error && <p role="alert" className="form-error">{error}</p>}
       {!error && !roles.length && <p>Loading roles…</p>}
-      <div className="role-list">{roles.map(role => <div className="role-option" key={role.role}><span><strong>{role.role.replaceAll('_', ' ')}</strong><small>{role.permissions.join(', ')}</small></span></div>)}</div>
+      <div className="role-list">{roles.map(role => <div className="role-option" key={role.role}><span><strong>{role.role.replace(/_/g, ' ')}</strong><small>{role.permissions.join(', ')}</small></span></div>)}</div>
     </Panel>
   </SetupPageFrame>;
 }
