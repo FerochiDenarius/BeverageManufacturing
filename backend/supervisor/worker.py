@@ -6,7 +6,10 @@ import socket
 from pathlib import Path
 from shared.migrate import upgrade
 import uvicorn
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, HTTPException
+from sqlalchemy.orm import Session
+from shared.storage import service_engine
+from shared.events import consume
 from shared.service_security import require_service_token
 
 
@@ -22,6 +25,22 @@ def main():
         raise RuntimeError('Internal credential required')
 
     upgrade(args.name, Path(os.environ['YENKASA_DATA_DIR']))
+
+    engine = service_engine(args.name)
+    workspace_id = os.environ["YENKASA_WORKSPACE_ID"]
+
+    @app.post("/internal/events")
+    def receive(request: Request, event: dict):
+        require_service_token(request, token)
+        # Only an explicit infrastructure probe is supported until domain handlers exist.
+        if event.get("topic") != "infrastructure.probe":
+            raise HTTPException(422, "Unsupported event topic")
+        try:
+            with Session(engine) as session, session.begin():
+                consume(session, workspace_id, event, lambda session, envelope: None)
+        except (ValueError, KeyError, TypeError):
+            raise HTTPException(422, "Invalid event") from None
+        return {"event_id": event["id"], "committed": True}
 
     @app.get("/health")
     def health(request: Request):
