@@ -29,6 +29,18 @@ jobs:
         if: runner.os == 'Windows'
       - run: python tests/packaged_smoke.py dist/runtime
         if: runner.os == 'macOS'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+        working-directory: .
+      - run: npm run build
+        working-directory: .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beverage-frontend-${{ runner.os }}-${{ runner.arch }}
+          path: dist/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: beverage-runtime-${{ runner.os }}-${{ runner.arch }}
