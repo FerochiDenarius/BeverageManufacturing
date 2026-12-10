@@ -1,0 +1,118 @@
+import { useCallback, useMemo, useState, type FormEvent } from 'react';
+import { AlertTriangle, Boxes, Check, Factory, FlaskConical, Plus, Search, Wrench } from 'lucide-react';
+import type { InventoryMovement, Product, RawMaterial } from '../../domain/models';
+import type { PageProps } from '../../domain/navigation';
+import { useAsyncLoad } from '../../components/useAsyncLoad';
+import { Button, DataTable, EmptyState, ErrorState, LoadingState, Modal, PageTitle, Panel, SelectField, StatCard, StatusBadge, TextField } from '../../components/ui';
+import { formatMoney, formatNumber, todayIso } from '../../utils/format';
+
+export function ProductsPage({ service, notify }: PageProps) {
+  const loader = useCallback(() => service.getProducts(), [service]);
+  const { data, loading, error, reload } = useAsyncLoad(loader, [service]);
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('All products');
+  const [showForm, setShowForm] = useState(false);
+  const [name, setName] = useState(''); const [type, setType] = useState<Product['category']>('Water'); const [size, setSize] = useState(''); const [unit, setUnit] = useState('Bottle'); const [price, setPrice] = useState('');
+  const rows = useMemo(() => (data ?? []).filter((item) => `${item.sku} ${item.name} ${item.size}`.toLowerCase().includes(query.toLowerCase()) && (category === 'All products' || item.category === category)), [data, query, category]);
+  const submit = async (event: FormEvent) => { event.preventDefault(); try { await service.createProduct({ name: name.trim(), category: type, size: size.trim(), unit, price: Number(price) }); setShowForm(false); setName(''); setSize(''); setPrice(''); reload(); notify({ tone: 'info', text: 'Product added to preview memory.' }); } catch (reason) { notify({ tone: 'error', text: reason instanceof Error ? reason.message : 'Could not add product.' }); } };
+  if (loading) return <LoadingState />; if (error || !data) return <ErrorState message={error || 'Products could not be loaded.'} onRetry={reload} />;
+  return <>
+    <PageTitle title="Products" description="Finished products, pack sizes and selling prices." action={<Button onClick={() => setShowForm(true)}><Plus size={16} /> Add Product</Button>} />
+    <div className="stats-grid compact-stats"><StatCard label="Total Products" value={String(data.length)} icon={<Boxes size={19} />} /><StatCard label="Units in Stock" value={formatNumber(data.reduce((sum, item) => sum + item.stock, 0))} icon={<Check size={19} />} tone="green" /><StatCard label="Low Stock" value={String(data.filter((item) => item.status === 'Low Stock').length)} icon={<AlertTriangle size={19} />} tone="orange" /><StatCard label="Product Groups" value="3" icon={<Factory size={19} />} tone="purple" /></div>
+    <Panel className="table-panel">
+      <div className="table-toolbar"><div className="tabs" role="tablist" aria-label="Filter products">{['All products', 'Water', 'Drink', 'Packaging'].map((item) => <button key={item} role="tab" aria-selected={category === item} className={category === item ? 'selected' : ''} onClick={() => setCategory(item)}>{item}</button>)}</div><label className="search-field"><Search size={16} /><input aria-label="Search products" placeholder="Search by name or code" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
+      {rows.length ? <DataTable headers={['Product Code', 'Product', 'Category', 'Pack Size', 'Unit Price', 'Stock', 'Status', 'Action']}>
+        {rows.map((item) => <tr key={item.id}><td><strong>{item.sku}</strong></td><td><strong>{item.name}</strong></td><td>{item.category}</td><td>{item.size}</td><td>{formatMoney(item.price)}</td><td>{formatNumber(item.stock)} {item.unit.toLowerCase()}s</td><td><StatusBadge status={item.status} /></td><td><Button variant="quiet" onClick={() => notify({ tone: 'info', text: `${item.name} is sample data; editing will be added during review.` })}>View</Button></td></tr>)}
+      </DataTable> : <EmptyState title="No products match" detail="Change the search or category filter." />}
+    </Panel>
+    {showForm && <Modal title="Add Product" onClose={() => setShowForm(false)} onSubmit={(event) => void submit(event)}>
+      <TextField label="Product Name" value={name} onChange={setName} required />
+      <SelectField label="Category" value={type} onChange={(value) => setType(value as Product['category'])} options={['Water', 'Drink', 'Packaging']} required />
+      <TextField label="Pack Size" value={size} onChange={setSize} placeholder="e.g. 500 ml" required />
+      <SelectField label="Selling Unit" value={unit} onChange={setUnit} options={['Bottle', 'Bag', 'Crate', 'Carton']} required />
+      <TextField label="Unit Price (GHS)" type="number" min="0" step="0.01" value={price} onChange={setPrice} required />
+    </Modal>}
+  </>;
+}
+
+export function RawMaterialsPage({ service, notify }: PageProps) {
+  const loader = useCallback(() => Promise.all([service.getRawMaterials(), service.getSuppliers(), service.getMaterialConsumptions()]), [service]);
+  const { data, loading, error, reload } = useAsyncLoad(loader, [service]);
+  const [tab, setTab] = useState('Raw Materials'); const [showForm, setShowForm] = useState(false);
+  const [name, setName] = useState(''); const [category, setCategory] = useState<RawMaterial['category']>('Ingredient'); const [unit, setUnit] = useState('kg'); const [stock, setStock] = useState(''); const [reorder, setReorder] = useState(''); const [supplier, setSupplier] = useState('');
+  const materials = data?.[0] ?? [];
+  const items = materials.filter((item) => tab !== 'Reorder Levels' || item.status === 'Low Stock' || item.status === 'Out of Stock');
+  const submit = async (event: FormEvent) => { event.preventDefault(); await service.createRawMaterial({ name: name.trim(), category, unit, stock: Number(stock), reorderLevel: Number(reorder), supplier: supplier.trim() }); setShowForm(false); setName(''); setStock(''); setReorder(''); setSupplier(''); reload(); notify({ tone: 'info', text: 'Raw material added to preview memory.' }); };
+  if (loading) return <LoadingState />; if (error || !data) return <ErrorState message={error || 'Raw materials could not be loaded.'} onRetry={reload} />;
+  return <>
+    <PageTitle title="Raw Materials" description="Ingredients and packaging used in production." action={<Button onClick={() => setShowForm(true)}><Plus size={16} /> Add Material</Button>} />
+    <div className="stats-grid compact-stats"><StatCard label="Material Types" value={String(materials.length)} icon={<Boxes size={19} />} /><StatCard label="Materials in Stock" value={`${formatNumber(materials.reduce((sum, item) => sum + item.stock, 0))} units`} icon={<Check size={19} />} tone="green" /><StatCard label="Reorder Alerts" value={String(materials.filter((item) => item.status === 'Low Stock' || item.status === 'Out of Stock').length)} icon={<AlertTriangle size={19} />} tone="orange" /><StatCard label="Suppliers" value={String(data[1].length)} icon={<Factory size={19} />} tone="purple" /></div>
+    <Panel className="table-panel"><div className="table-toolbar"><div className="tabs" role="tablist" aria-label="Raw materials views">{['Raw Materials', 'Suppliers', 'Consumption', 'Reorder Levels'].map((item) => <button key={item} role="tab" aria-selected={tab === item} className={tab === item ? 'selected' : ''} onClick={() => setTab(item)}>{item}</button>)}</div></div>
+      {tab === 'Suppliers' ? <DataTable headers={['Supplier', 'Contact', 'Email', 'Supplied Items', 'Status']} emptyText="No suppliers are available.">{data[1].map((item) => <tr key={item.id}><td><strong>{item.name}</strong></td><td>{item.contact}</td><td>{item.email || '—'}</td><td>{item.materials}</td><td><StatusBadge status={item.status} /></td></tr>)}</DataTable>
+        : tab === 'Consumption' ? <DataTable headers={['Date', 'Batch', 'Product', 'Raw Material', 'Quantity']} emptyText="No material consumption records are available.">{data[2].map((item) => <tr key={item.id}><td>{item.date}</td><td><strong>{item.batchNumber}</strong></td><td>{item.product}</td><td>{item.material}</td><td>{formatNumber(item.quantity)} {item.unit}</td></tr>)}</DataTable>
+          : <DataTable headers={['Code', 'Material', 'Category', 'Unit', 'In Stock', 'Reorder Level', 'Supplier', 'Status']} emptyText={tab === 'Reorder Levels' ? 'No materials require reorder.' : 'No materials are available.'}>{items.map((item) => <tr key={item.id}><td><strong>{item.code}</strong></td><td><strong>{item.name}</strong></td><td>{item.category}</td><td>{item.unit}</td><td>{formatNumber(item.stock)}</td><td>{formatNumber(item.reorderLevel)}</td><td>{item.supplier}</td><td><StatusBadge status={item.status} /></td></tr>)}</DataTable>}
+    </Panel>
+    {showForm && <Modal title="Add Raw Material" onClose={() => setShowForm(false)} onSubmit={(event) => void submit(event)}><TextField label="Material Name" value={name} onChange={setName} required /><SelectField label="Category" value={category} onChange={(value) => setCategory(value as RawMaterial['category'])} options={['Ingredient', 'Packaging', 'Process']} /><TextField label="Unit" value={unit} onChange={setUnit} required /><TextField label="Opening Quantity" type="number" min="0" value={stock} onChange={setStock} required /><TextField label="Reorder Level" type="number" min="0" value={reorder} onChange={setReorder} required /><TextField label="Supplier" value={supplier} onChange={setSupplier} required /></Modal>}
+  </>;
+}
+
+export function ProductionPage({ service, notify }: PageProps) {
+  const loader = useCallback(() => Promise.all([service.getProductionBatches(), service.getProducts(), service.getRawMaterials()]), [service]);
+  const { data, loading, error, reload } = useAsyncLoad(loader, [service]);
+  const [creating, setCreating] = useState(false); const [product, setProduct] = useState(''); const [quantity, setQuantity] = useState(''); const [date, setDate] = useState(todayIso()); const [shift, setShift] = useState('Morning'); const [statusFilter, setStatusFilter] = useState('All batches');
+  const [materialUse, setMaterialUse] = useState<Record<string, string>>({});
+  const rows = (data?.[0] ?? []).filter((batch) => statusFilter === 'All batches' || batch.status === statusFilter);
+  const submit = async (event: FormEvent) => { event.preventDefault(); try { await service.createProductionBatch({ product, plannedQuantity: Number(quantity), startDate: date, shift, materialUse: Object.fromEntries(Object.entries(materialUse).map(([id, value]) => [id, Number(value)])) }); setCreating(false); setProduct(''); setQuantity(''); setMaterialUse({}); reload(); notify({ tone: 'info', text: 'Production batch and material usage recorded in preview memory.' }); } catch (reason) { notify({ tone: 'error', text: reason instanceof Error ? reason.message : 'Could not create the preview batch.' }); } };
+  if (loading) return <LoadingState />; if (error || !data) return <ErrorState message={error || 'Production data could not be loaded.'} onRetry={reload} />;
+  if (creating) return <>
+    <PageTitle title="Create Production Batch" description="Plan a new manufacturing batch." action={<Button variant="secondary" onClick={() => setCreating(false)}>Back to Production</Button>} />
+    <form className="batch-form" onSubmit={(event) => void submit(event)}>
+      <Panel title="Batch Information" description="Set the planned product, volume and schedule.">
+        <div className="form-grid"><SelectField label="Finished Product" value={product} onChange={setProduct} options={data[1].map((item) => `${item.name} · ${item.size}`)} required /><TextField label="Planned Output" type="number" min="1" value={quantity} onChange={setQuantity} required /><TextField label="Production Date" type="date" value={date} onChange={setDate} required /><SelectField label="Shift" value={shift} onChange={setShift} options={['Morning', 'Afternoon', 'Night']} /></div>
+      </Panel>
+      <Panel title="Bill of Materials" description="Sample materials currently available for production."><DataTable headers={['Raw Material', 'Unit', 'Available', 'Planned Use']}>
+        {data[2].slice(0, 4).map((item) => <tr key={item.id}><td>{item.name}</td><td>{item.unit}</td><td>{formatNumber(item.stock)}</td><td><input aria-label={`Planned use of ${item.name}`} type="number" min="0" max={item.stock} value={materialUse[item.id] ?? ''} onChange={(event) => setMaterialUse((current) => ({ ...current, [item.id]: event.target.value }))} /></td></tr>)}
+      </DataTable></Panel>
+      <Panel title="Production Output" description="Actual yield is entered after a real batch is completed."><div className="output-summary"><div><span>Planned Output</span><strong>{quantity ? formatNumber(Number(quantity)) : '—'}</strong></div><div><span>Actual Yield</span><strong>Recorded later</strong></div><div><span>Batch Status</span><StatusBadge status="In Production" /></div></div></Panel>
+      <div className="form-submit-row"><Button variant="secondary" onClick={() => setCreating(false)}>Cancel</Button><Button type="submit" disabled={!product || !Number(quantity)}>Create Batch</Button></div>
+    </form>
+  </>;
+  return <>
+    <PageTitle title="Production" description="Plan and track production batches." action={<Button onClick={() => { setProduct(`${data[1][0]?.name ?? ''} · ${data[1][0]?.size ?? ''}`); setCreating(true); }}><Plus size={16} /> Create Batch</Button>} />
+    <div className="stats-grid compact-stats"><StatCard label="Batches Today" value="12" icon={<Factory size={19} />} /><StatCard label="In Production" value={String(data[0].filter((item) => item.status === 'In Production').length)} icon={<Wrench size={19} />} tone="orange" /><StatCard label="Completed" value={String(data[0].filter((item) => item.status === 'Completed').length)} icon={<Check size={19} />} tone="green" /><StatCard label="Output Today" value="12,500 units" icon={<Boxes size={19} />} tone="purple" /></div>
+    <Panel className="table-panel"><div className="table-toolbar"><div className="tabs">{['All batches', 'In Production', 'Completed', 'On Hold'].map((item) => <button key={item} className={statusFilter === item ? 'selected' : ''} onClick={() => setStatusFilter(item)}>{item}</button>)}</div></div><DataTable headers={['Batch Number', 'Product', 'Planned Output', 'Produced', 'Date', 'Shift', 'Status', 'Actions']} emptyText="No batches match this filter.">{rows.map((batch) => <tr key={batch.id}><td><strong>{batch.batchNumber}</strong></td><td>{batch.product}</td><td>{formatNumber(batch.plannedQuantity)}</td><td>{formatNumber(batch.producedQuantity)}</td><td>{batch.startDate}</td><td>{batch.shift}</td><td><StatusBadge status={batch.status} /></td><td><Button variant="quiet" onClick={() => notify({ tone: 'info', text: 'Batch details are sample data.' })}>Details</Button></td></tr>)}</DataTable></Panel>
+  </>;
+}
+
+export function QualityPage({ service, notify }: PageProps) {
+  const loader = useCallback(() => service.getQualityChecks(), [service]); const { data, loading, error, reload } = useAsyncLoad(loader, [service]);
+  const [showForm, setShowForm] = useState(false); const [batch, setBatch] = useState('BCH-00044'); const [product, setProduct] = useState('Bottled Water · 1 L'); const [selectedTest, setSelectedTest] = useState('pH and clarity'); const [query, setQuery] = useState(''); const [testedBy, setTestedBy] = useState('');
+  const submit = async (event: FormEvent) => { event.preventDefault(); await service.createQualityCheck({ batchNumber: batch, product, testType: selectedTest, testedBy, testDate: todayIso() }); setShowForm(false); reload(); notify({ tone: 'info', text: 'Quality check added to preview memory as pending.' }); };
+  if (loading) return <LoadingState />; if (error || !data) return <ErrorState message={error || 'Quality checks could not be loaded.'} onRetry={reload} />;
+  return <>
+    <PageTitle title="Quality Control" description="Review checks and record sample test results." action={<Button onClick={() => setShowForm(true)}><Plus size={16} /> New Quality Test</Button>} />
+    <div className="stats-grid compact-stats"><StatCard label="Tests Today" value="12" icon={<FlaskConical size={19} />} /><StatCard label="Passed" value="11 (92%)" icon={<Check size={19} />} tone="green" /><StatCard label="Failed" value="1 (8%)" icon={<AlertTriangle size={19} />} tone="red" /><StatCard label="Pass Rate" value="96%" icon={<Check size={19} />} tone="purple" /></div>
+    <Panel className="table-panel" title="Quality Checks" description="Sample batch tests for review."><div className="table-toolbar"><label className="search-field"><Search size={16} /><input placeholder="Search batch or product" aria-label="Search quality checks" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div><DataTable headers={['Test ID', 'Batch', 'Product', 'Test Type', 'Tested By', 'Date', 'Result', 'Action']} emptyText="No quality checks match the search.">{data.filter((item) => `${item.batchNumber} ${item.product} ${item.testType}`.toLowerCase().includes(query.toLowerCase())).map((item) => <tr key={item.id}><td><strong>{item.id}</strong></td><td>{item.batchNumber}</td><td>{item.product}</td><td>{item.testType}</td><td>{item.testedBy}</td><td>{item.testDate}</td><td><StatusBadge status={item.status} /></td><td><Button variant="quiet" onClick={() => notify({ tone: 'info', text: 'Test details are preview data.' })}>View</Button></td></tr>)}</DataTable></Panel>
+    <Panel className="quick-actions" title="Quick Actions"><Button variant="secondary" onClick={() => setShowForm(true)}><FlaskConical size={16} /> Record a Test</Button><Button variant="secondary" onClick={() => notify({ tone: 'info', text: 'A calibration checklist is not included in the supplied references.' })}>Calibration Schedule</Button></Panel>
+    {showForm && <Modal title="Record Quality Test" onClose={() => setShowForm(false)} onSubmit={(event) => void submit(event)}><TextField label="Batch Number" value={batch} onChange={setBatch} required /><TextField label="Product" value={product} onChange={setProduct} required /><SelectField label="Test Type" value={selectedTest} onChange={setSelectedTest} options={['pH and clarity', 'Brix and taste', 'Seal inspection', 'Microbial test']} /><TextField label="Tested By" value={testedBy} onChange={setTestedBy} required /></Modal>}
+  </>;
+}
+
+export function InventoryPage({ service, notify }: PageProps) {
+  const loader = useCallback(() => Promise.all([service.getProducts(), service.getRawMaterials(), service.getInventoryMovements()]), [service]); const { data, loading, error, reload } = useAsyncLoad(loader, [service]);
+  const [tab, setTab] = useState('Stock Overview'); const [showForm, setShowForm] = useState(false); const [itemId, setItemId] = useState(''); const [itemType, setItemType] = useState<'product' | 'material'>('product'); const [quantity, setQuantity] = useState(''); const [reason, setReason] = useState(''); const [query, setQuery] = useState('');
+  const submit = async (event: FormEvent) => { event.preventDefault(); await service.adjustInventory({ itemId, itemType, quantity: Number(quantity), reason }); setShowForm(false); setQuantity(''); setReason(''); reload(); notify({ tone: 'info', text: 'Stock adjustment recorded in preview memory.' }); };
+  if (loading) return <LoadingState />; if (error || !data) return <ErrorState message={error || 'Inventory could not be loaded.'} onRetry={reload} />;
+  const allItems = tab === 'Stock Overview' ? data[0] : data[1];
+  const low = data[0].filter((item) => item.status === 'Low Stock' || item.status === 'Out of Stock').length + data[1].filter((item) => item.status === 'Low Stock' || item.status === 'Out of Stock').length;
+  return <>
+    <PageTitle title="Inventory" description="Stock on hand, movement history and adjustments." action={<Button onClick={() => { setItemType('product'); setItemId(data[0][0]?.id ?? ''); setShowForm(true); }}><Plus size={16} /> Adjust Stock</Button>} />
+    <div className="stats-grid compact-stats"><StatCard label="Finished Products" value={formatNumber(data[0].reduce((sum, item) => sum + item.stock, 0))} icon={<Boxes size={19} />} tone="blue" /><StatCard label="Raw Materials" value={`${formatNumber(data[1].reduce((sum, item) => sum + item.stock, 0))} units`} icon={<Factory size={19} />} tone="green" /><StatCard label="Low Stock Items" value={String(low)} icon={<AlertTriangle size={19} />} tone="orange" /><StatCard label="Stock Value" value={formatMoney(125400)} note="Sample valuation" icon={<Wrench size={19} />} tone="purple" /></div>
+    <Panel className="table-panel"><div className="table-toolbar"><div className="tabs" role="tablist" aria-label="Inventory views">{['Stock Overview', 'Stock Movement', 'Stock Adjustment'].map((item) => <button key={item} role="tab" aria-selected={tab === item} className={tab === item ? 'selected' : ''} onClick={() => { if (item === 'Stock Adjustment') { setItemType('product'); setItemId(data[0][0]?.id ?? ''); setShowForm(true); } else setTab(item); }}>{item}</button>)}</div><label className="search-field"><Search size={16} /><input placeholder="Search stock" aria-label="Search stock" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
+      {tab === 'Stock Movement' ? <DataTable headers={['Date', 'Item', 'Movement', 'Quantity', 'Reference', 'Location']} emptyText="No stock movements to show.">{data[2].filter((item) => `${item.item} ${item.reference}`.toLowerCase().includes(query.toLowerCase())).map((move) => <MovementRow key={move.id} movement={move} />)}</DataTable> : <DataTable headers={['Code', 'Item', 'Category', 'Unit', 'Current Stock', 'Status', 'Action']} emptyText="No inventory items match.">{allItems.filter((item) => `${item.name} ${item.id}`.toLowerCase().includes(query.toLowerCase())).map((item) => <tr key={item.id}><td><strong>{'sku' in item ? item.sku : item.code}</strong></td><td><strong>{item.name}</strong></td><td>{'category' in item ? item.category : ''}</td><td>{'unit' in item ? item.unit : ''}</td><td>{formatNumber(item.stock)}</td><td><StatusBadge status={item.status} /></td><td><Button variant="quiet" onClick={() => { const type = tab === 'Stock Overview' ? 'product' : 'material'; const source = type === 'product' ? data[0] : data[1]; setItemType(type); setItemId(source[0]?.id ?? ''); setShowForm(true); }}>{/* Intentionally uses the selected tab's list for adjustment. */}Adjust</Button></td></tr>)}</DataTable>}
+    </Panel>
+    {showForm && <Modal title="Adjust Stock" onClose={() => setShowForm(false)} onSubmit={(event) => void submit(event)}><SelectField label="Stock Type" value={itemType} onChange={(value) => { const nextType = value as 'product' | 'material'; setItemType(nextType); setItemId((nextType === 'product' ? data[0] : data[1])[0]?.id ?? ''); }} options={['product', 'material']} /><SelectField label="Item" value={itemId} onChange={setItemId} options={(itemType === 'product' ? data[0] : data[1]).map((item) => item.id)} /><TextField label="Quantity Change (+/-)" type="number" value={quantity} onChange={setQuantity} required /><TextField label="Reason" value={reason} onChange={setReason} required /></Modal>}
+  </>;
+}
+
+function MovementRow({ movement }: { movement: InventoryMovement }) { return <tr><td>{movement.date}</td><td><strong>{movement.item}</strong></td><td>{movement.type}</td><td className={movement.quantity < 0 ? 'negative' : 'positive'}>{movement.quantity > 0 ? '+' : ''}{formatNumber(movement.quantity)}</td><td>{movement.reference}</td><td>{movement.branch}</td></tr>; }
