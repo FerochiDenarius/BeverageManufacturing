@@ -40,3 +40,5 @@ export class SuiteSetupBridge {
   async activateDevice(payload: Record<string, unknown>) { return bridge().setup('device', payload, this.ownerSession); }
   clearSession() { this.ownerSession = ''; }
 }
+
+export const suiteSetup = new SuiteSetupBridge();
