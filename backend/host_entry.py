@@ -80,6 +80,22 @@ def host_app(workspace_id, port, token, ready, authority=None):
             return result
         return forward(request, operation)
 
+    @app.post("/internal/setup/{operation}")
+    def setup(operation: str, payload: dict, request: Request):
+        require_service_token(request, token)
+        if authority is None or not ready():
+            raise HTTPException(503, "Setup authority unavailable")
+        if operation not in {"status", "company", "owner", "owner-security", "owner-login", "create-branch", "list-branches", "device"}:
+            raise HTTPException(404, "Unknown setup operation")
+        try:
+            return authority.setup(operation, payload, request.headers.get("x-owner-session", ""))
+        except httpx.HTTPStatusError as error:
+            status = error.response.status_code
+            raise HTTPException(status if status in (400, 401, 403, 404, 409, 422, 429) else 503,
+                                "Setup request rejected") from None
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(503, "Setup authority unavailable") from None
+
     return app
 
 
