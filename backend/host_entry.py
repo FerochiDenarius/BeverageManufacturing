@@ -58,10 +58,13 @@ def main():
                 return
             def ready():
                 monitor = runtime.monitor
-                return monitor is not None and all(
-                    monitor.supervisor.discovery.resolve(name) is not None
-                    for name in SERVICES
-                )
+                try:
+                    return monitor is not None and all(
+                        monitor.supervisor.discovery.resolve(name) is not None
+                        for name in SERVICES
+                    )
+                except (KeyError, LookupError):
+                    return False
             server = uvicorn.Server(uvicorn.Config(host_app(workspace_id, port, token, ready),
                                                    log_config=None, access_log=False))
             def shutdown():
