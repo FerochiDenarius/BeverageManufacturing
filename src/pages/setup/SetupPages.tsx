@@ -10,29 +10,37 @@ import { suiteSetup } from '../../services/suiteSetupBridge';
 
 const roleOptions = ['Owner', 'Production Manager', 'Quality Control Officer', 'Stock Manager', 'Sales Cashier', 'Dispatch Officer'];
 
-export function FactoryBranchPage({ service, navigate, notify }: PageProps) {
+export function FactoryBranchPage({ navigate, notify }: PageProps) {
   const [items, setItems] = useState<Branch[]>([]);
   const [name, setName] = useState('');
   const [location, setLocation] = useState('');
   const [code, setCode] = useState('');
+  const [manager, setManager] = useState('');
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => { service.getBranches().then(setItems).catch(() => setError('Sample branches could not be loaded.')); }, [service]);
+  useEffect(() => { suiteSetup.listBranches().then(rows => setItems(rows as Branch[])).catch(() => setError('Branches could not be loaded. Authenticate as owner first.')); }, []);
   const add = async (event: FormEvent) => {
     event.preventDefault();
-    if (!name.trim() || !location.trim() || !code.trim()) { setError('Enter a factory or branch name, location and code.'); return; }
+    if (saving) return;
+    if (!name.trim() || !location.trim() || !code.trim() || !manager.trim()) { setError('Enter a factory or branch name, location and code.'); return; }
     if (items.some((item) => item.code.toLowerCase() === code.trim().toLowerCase())) { setError('That branch code is already in use.'); return; }
-    const next = [...items, { id: `BR-${String(items.length + 1).padStart(3, '0')}`, name: name.trim(), location: location.trim(), code: code.trim().toUpperCase(), status: 'Active' as const }];
-    try { await service.saveBranches(next); setItems(next); setName(''); setLocation(''); setCode(''); setError(''); notify({ tone: 'info', text: 'Branch added to preview memory.' }); }
-    catch { setError('The preview branch could not be added.'); }
+    setSaving(true);
+    try {
+      await suiteSetup.createBranch({ name: name.trim(), location: location.trim(), code: code.trim().toUpperCase(), manager: manager.trim(), branchType: 'Factory' });
+      setItems(await suiteSetup.listBranches() as Branch[]);
+      setName(''); setLocation(''); setCode(''); setManager(''); setError('');
+      notify({ tone: 'info', text: 'Branch saved.' });
+    } catch (e) { setError(e instanceof Error ? e.message : 'Branch could not be saved'); }
+    finally { setSaving(false); }
   };
-  const next = async () => { await service.saveSetupDraft({ branches: items }); navigate('setup-owner'); };
-  return <SetupPageFrame active="setup-factory" title="Factory & Branch Setup" description="Add the main plant and any sales or distribution branches." navigate={navigate} onBack={() => navigate('setup-profile')} onContinue={() => void next()}>
+  const next = async () => { if (saving || !items.length) { setError('Save at least one branch before continuing.'); return; } navigate('setup-roles'); };
+  return <SetupPageFrame active="setup-factory" title="Factory & Branch Setup" description="Add the main plant and any sales or distribution branches." navigate={navigate} onBack={() => navigate('setup-owner')} onContinue={() => void next()}>
     <div className="setup-columns">
       <Panel title="Factory / Main Plant" description="The main production location for this business.">
-        <form className="setup-form-grid" onSubmit={add}><TextField label="Factory Name" value={name} onChange={setName} placeholder="e.g. Oyarifa Plant" required /><TextField label="Location" value={location} onChange={setLocation} placeholder="Town, Region" required /><TextField label="Branch Code" value={code} onChange={setCode} placeholder="e.g. OY-001" required /><Button type="submit"><Plus size={16} /> Add Location</Button></form>
+        <form className="setup-form-grid" onSubmit={add}><TextField label="Factory Name" value={name} onChange={setName} placeholder="e.g. Oyarifa Plant" required /><TextField label="Location" value={location} onChange={setLocation} placeholder="Town, Region" required /><TextField label="Branch Code" value={code} onChange={setCode} placeholder="e.g. OY-001" required /><TextField label="Branch Manager" value={manager} onChange={setManager} required /><Button type="submit" disabled={saving}><Plus size={16} /> {saving ? "Saving…" : "Add Location"}</Button></form>
         {error && <p className="form-error" role="alert">{error}</p>}
       </Panel>
-      <Panel title="Factory & Branches" description={`${items.length} locations in this preview`}>
+      <Panel title="Factory & Branches" description={`${items.length} saved locations`}>
         <DataTable headers={['Location', 'Area', 'Code', 'Status']} emptyText="No factory or branches added yet.">
           {items.map((item) => <tr key={item.id}><td><strong>{item.name}</strong></td><td>{item.location}</td><td>{item.code}</td><td><StatusBadge status={item.status} /></td></tr>)}
         </DataTable>
