@@ -3,6 +3,8 @@ import argparse
 import os
 import json
 import socket
+import sys
+from threading import Event, Thread
 from pathlib import Path
 from shared.migrate import upgrade
 import uvicorn
@@ -23,6 +25,15 @@ def main():
     token = os.environ.pop('YENKASA_INTERNAL_TOKEN', '')
     if not token:
         raise RuntimeError('Internal credential required')
+
+    parent_closed = Event()
+    def watch_parent():
+        try:
+            while sys.stdin.buffer.read(4096):
+                pass
+        finally:
+            parent_closed.set()
+    Thread(target=watch_parent, daemon=True).start()
 
     upgrade(args.name, Path(os.environ['YENKASA_DATA_DIR']))
 
@@ -51,7 +62,16 @@ def main():
         listener.bind(("127.0.0.1", 0))
         listener.listen(128)
         print(json.dumps({"port": listener.getsockname()[1]}), flush=True)
-        uvicorn.Server(uvicorn.Config(app, log_level="warning")).run(sockets=[listener])
+        server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+        def shutdown():
+            parent_closed.wait()
+            server.should_exit = True
+        Thread(target=shutdown, daemon=True).start()
+        try:
+            if not parent_closed.is_set():
+                server.run(sockets=[listener])
+        finally:
+            engine.dispose()
 
 
 if __name__ == "__main__":
