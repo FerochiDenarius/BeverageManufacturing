@@ -96,6 +96,25 @@ def host_app(workspace_id, port, token, ready, authority=None):
         except (httpx.HTTPError, ValueError):
             raise HTTPException(503, "Setup authority unavailable") from None
 
+    @app.post("/internal/subscription/{operation}")
+    def subscription(operation: str, payload: dict, request: Request):
+        require_service_token(request, token)
+        if authority is None or not ready():
+            raise HTTPException(503, "Subscription authority unavailable")
+        if operation not in {"plans", "history", "entitlement", "quote", "evidence"}:
+            raise HTTPException(404, "Unknown subscription operation")
+        session = request.headers.get("x-industry-session", "")
+        if not 1 <= len(session) <= 128:
+            raise HTTPException(401, "Owner session required")
+        try:
+            return authority.subscription(operation, session, payload)
+        except httpx.HTTPStatusError as error:
+            status = error.response.status_code
+            raise HTTPException(status if status in (400, 401, 403, 404, 409, 422, 429) else 503,
+                                "Subscription request rejected") from None
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(503, "Subscription authority unavailable") from None
+
     return app
 
 
