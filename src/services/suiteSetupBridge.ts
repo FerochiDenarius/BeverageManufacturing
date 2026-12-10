@@ -1,0 +1,42 @@
+type SetupOperation = 'status' | 'company' | 'owner' | 'owner-security' | 'owner-login' | 'create-branch' | 'list-branches' | 'device';
+type AuthOperation = 'login' | 'owner-login' | 'logout' | 'introspect';
+interface BeverageBridge {
+  setup(operation: SetupOperation, payload: Record<string, unknown>, ownerSession?: string): Promise<unknown>;
+  auth(operation: AuthOperation, payload: Record<string, unknown>): Promise<unknown>;
+}
+export interface SetupStatus {
+  workspaceId: string;
+  industryId: string;
+  organisationConfigured: boolean;
+  activeBranchCount: number;
+  ownerConfigured: boolean;
+  deviceActivated: boolean;
+  identityConfigured: boolean;
+  subscriptionVerified: boolean;
+  setupComplete: boolean;
+}
+function bridge(): BeverageBridge {
+  const value = (window as unknown as { desktopBridge?: { beverage?: BeverageBridge } }).desktopBridge?.beverage;
+  if (!value) throw new Error('Business Suite setup connection unavailable');
+  return value;
+}
+export class SuiteSetupBridge {
+  private ownerSession = '';
+  async status(): Promise<SetupStatus> {
+    const result = await bridge().setup('status', {}) as SetupStatus;
+    if (!result || result.industryId !== 'BEVERAGE_WATER_MANUFACTURING' || typeof result.setupComplete !== 'boolean') throw new Error('Invalid setup status');
+    return result;
+  }
+  async saveCompany(payload: Record<string, unknown>) { return bridge().setup('company', payload, this.ownerSession); }
+  async saveOwner(payload: Record<string, unknown>) { return bridge().setup('owner', payload, this.ownerSession); }
+  async saveOwnerSecurity(payload: Record<string, unknown>) { return bridge().setup('owner-security', payload, this.ownerSession); }
+  async login(username: string, password: string) {
+    const result = await bridge().setup('owner-login', { username, password }) as { token?: string };
+    if (!result || typeof result.token !== 'string' || !result.token) throw new Error('Owner authentication failed');
+    this.ownerSession = result.token;
+  }
+  async createBranch(payload: Record<string, unknown>) { return bridge().setup('create-branch', payload, this.ownerSession); }
+  async listBranches() { return bridge().setup('list-branches', {}, this.ownerSession); }
+  async activateDevice(payload: Record<string, unknown>) { return bridge().setup('device', payload, this.ownerSession); }
+  clearSession() { this.ownerSession = ''; }
+}
