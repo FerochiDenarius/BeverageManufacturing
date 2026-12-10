@@ -55,3 +55,15 @@ class IdentityTransport:
                                       headers=headers, **({"json": payload} if method != "GET" else {}))
             response.raise_for_status()
             return response.json()
+
+    def enqueue(self, event):
+        from .diagnostics import SERVICES, CODES
+        if event.service not in SERVICES or event.code not in CODES:
+            raise ValueError("Unsupported diagnostic")
+        with httpx.Client(timeout=5, trust_env=False, follow_redirects=False, transport=self._transport) as client:
+            response = client.post(self._base.removesuffix("identity/") + "diagnostics",
+                json={"event_id": event.event_id, "service": event.service, "code": event.code},
+                headers={"Authorization": "Bearer " + self._credential})
+            response.raise_for_status()
+            if response.json() != {"event_id": event.event_id, "queued": True}:
+                raise ValueError("Diagnostic acknowledgment mismatch")
