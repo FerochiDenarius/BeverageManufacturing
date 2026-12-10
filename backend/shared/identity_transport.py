@@ -40,3 +40,18 @@ class IdentityTransport:
     def logout(self, token):
         if self._post("logout", {"token": token}) != {"ok": True}:
             raise ValueError("Invalid logout response")
+
+    def setup(self, operation, payload=None, owner_session=""):
+        routes = {"status": ("GET", "status"), "company": ("PUT", "company"),
+                  "owner": ("PUT", "owner"), "owner-security": ("PUT", "owner-security"),
+                  "owner-login": ("POST", "owner-login"), "create-branch": ("POST", "branches"),
+                  "list-branches": ("GET", "branches"), "device": ("POST", "devices")}
+        if operation not in routes:
+            raise ValueError("Unknown setup operation")
+        method, path = routes[operation]
+        headers = {"Authorization": "Bearer " + self._credential, "X-Owner-Session": owner_session}
+        with httpx.Client(timeout=30, trust_env=False, follow_redirects=False, transport=self._transport) as client:
+            response = client.request(method, self._base.replace("/identity/", "/setup/") + path,
+                                      headers=headers, **({"json": payload} if method != "GET" else {}))
+            response.raise_for_status()
+            return response.json()
