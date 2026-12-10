@@ -118,7 +118,7 @@ def main():
             parent_closed.set()
 
     Thread(target=watch_parent, daemon=True).start()
-    runtime = Runtime(directory, workspace_id, SERVICES)
+    runtime = Runtime(directory, workspace_id, SERVICES, diagnostic_sink=authority)
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen()
