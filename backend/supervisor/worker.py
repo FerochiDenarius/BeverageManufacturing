@@ -3,6 +3,8 @@ import argparse
 import os
 import json
 import socket
+from pathlib import Path
+from shared.migrate import upgrade
 import uvicorn
 from fastapi import FastAPI, Request
 from shared.service_security import require_service_token
@@ -18,6 +20,8 @@ def main():
     token = os.environ.pop('YENKASA_INTERNAL_TOKEN', '')
     if not token:
         raise RuntimeError('Internal credential required')
+
+    upgrade(args.name, Path(os.environ['YENKASA_DATA_DIR']))
 
     @app.get("/health")
     def health(request: Request):
