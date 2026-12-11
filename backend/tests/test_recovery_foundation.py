@@ -14,7 +14,9 @@ def test_migrations_and_snapshot(tmp_path):
         upgrade(service, path)
         upgrade(service, path)
         with closing(sqlite3.connect(path / "service.db")) as db:
-            assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0002_delivery"
+            assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0003_inventory_catalog"
+            tables = {name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            assert ('catalog_items' in tables) == (service == 'inventory')
     backup = tmp_path / "backup"
     snapshot(workspace, backup, "w")
     restored = tmp_path / "restored"

@@ -9,6 +9,7 @@ from pathlib import Path
 from shared.migrate import upgrade
 import uvicorn
 from fastapi import FastAPI, Request, HTTPException
+from inventory_catalog import install_catalog_routes
 from sqlalchemy.orm import Session
 from shared.storage import service_engine
 from shared.events import consume
@@ -39,6 +40,8 @@ def main():
 
     engine = service_engine(args.name)
     workspace_id = os.environ["YENKASA_WORKSPACE_ID"]
+    if args.name == "inventory":
+        install_catalog_routes(app, engine, workspace_id, token)
 
     @app.post("/internal/events")
     def receive(request: Request, event: dict):

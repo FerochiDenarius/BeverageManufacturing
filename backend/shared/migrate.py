@@ -10,6 +10,7 @@ def upgrade(service, data_dir):
     try:
         config = Config()
         config.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "migrations"))
+        config.attributes["service_name"] = service
         with engine.connect() as connection:
             config.attributes["connection"] = connection
             command.upgrade(config, "head")

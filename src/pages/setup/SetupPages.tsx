@@ -6,7 +6,7 @@ import { packagingUnits, productionLines } from '../../data/mockData';
 import { SetupPageFrame } from '../BusinessProfilePage';
 import { Button, DataTable, Panel, StatusBadge, TextField } from '../../components/ui';
 
-import { suiteSetup, type SetupStatus } from '../../services/suiteSetupBridge';
+import { suiteSetup, type SetupStatus, type SubscriptionStatus } from '../../services/suiteSetupBridge';
 
 
 export function FactoryBranchPage({ navigate, notify }: PageProps) {
@@ -186,6 +186,11 @@ export function DeviceActivationPage({ navigate, notify }: PageProps) {
 function SuiteSetupSummary({ navigate }: Pick<PageProps, 'navigate'>) {
   const [status, setStatus] = useState<SetupStatus>();
   const [failed, setFailed] = useState(false);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [subscription, setSubscription] = useState<SubscriptionStatus>();
+  const [subscriptionError, setSubscriptionError] = useState('');
+  const [checking, setChecking] = useState(false);
   useEffect(() => {
     let active = true;
     void suiteSetup.status().then(value => { if (active) setStatus(value); }).catch(() => {
@@ -198,14 +203,32 @@ function SuiteSetupSummary({ navigate }: Pick<PageProps, 'navigate'>) {
     ['Owner Account', status.ownerConfigured],
     ['Factory or Branch', status.activeBranchCount > 0],
     ['Device Activation', status.deviceActivated],
-    ['Subscription Verification', status.subscriptionVerified],
+    ['Subscription Verification', status.subscriptionVerified || subscription?.valid === true],
   ] as const : [];
+
+  const verify = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!status?.deviceActivated || checking) return;
+    setChecking(true);
+    setSubscription(undefined);
+    setSubscriptionError('');
+    try { setSubscription(await suiteSetup.verifySubscription(username.trim(), password)); }
+    catch (error) { setSubscriptionError(error instanceof Error ? error.message : 'Could not verify subscription.'); }
+    finally { setPassword(''); setChecking(false); }
+  };
 
   return <SetupPageFrame active="setup-finish" title="Review Setup" description="Check the setup information verified by Business Suite." navigate={navigate} onBack={() => navigate('setup-device')}>
     <Panel title="Setup Status">
       {failed && <p role="alert">Business Suite setup status is unavailable.</p>}
       {!failed && !status && <p role="status">Checking setup status…</p>}
       <div className="summary-list">{checks.map(([label, complete]) => <div className="summary-row" key={label}><strong>{label}</strong><StatusBadge status={complete ? 'Verified' : 'Pending'} /></div>)}</div>
+      {status?.deviceActivated && <form className="setup-form-grid" onSubmit={verify}>
+        <TextField label="Owner Username or Email" value={username} onChange={setUsername} required disabled={checking} />
+        <TextField label="Owner Password" type="password" value={password} onChange={setPassword} required disabled={checking} />
+        <Button type="submit" disabled={checking}>{checking ? 'Checking…' : 'Check Subscription'}</Button>
+        {subscription && <p role="status">{subscription.valid ? `Verified ${subscription.planCode} subscription.` : `Subscription status: ${subscription.status}.`}</p>}
+        {subscriptionError && <p role="alert" className="form-error">{subscriptionError}</p>}
+      </form>}
       {status && <p>Operational screens are pending integration.</p>}
     </Panel>
   </SetupPageFrame>;

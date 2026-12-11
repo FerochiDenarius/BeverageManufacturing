@@ -3,7 +3,9 @@ type AuthOperation = 'login' | 'owner-login' | 'logout' | 'introspect';
 interface BeverageBridge {
   setup(operation: SetupOperation, payload: Record<string, unknown>, ownerSession?: string): Promise<unknown>;
   auth(operation: AuthOperation, payload: Record<string, unknown>): Promise<unknown>;
+  subscription(operation: 'entitlement', payload: Record<string, unknown>, session: string): Promise<unknown>;
 }
+export type SubscriptionStatus = { valid: boolean; status: string; expiresAt: string | null; planCode: string };
 export interface SetupStatus {
   workspaceId: string;
   industryId: string;
@@ -50,6 +52,21 @@ export class SuiteSetupBridge {
   async listBranches() { return bridge().setup('list-branches', {}, this.ownerSession); }
   async activateDevice(payload: Record<string, unknown>) { return bridge().setup('device', payload, this.ownerSession); }
   async roles() { return bridge().setup('roles', {}, this.ownerSession) as Promise<Array<{role: string; permissions: string[]}>>; }
+  async verifySubscription(username: string, password: string): Promise<SubscriptionStatus> {
+    const desktop = bridge();
+    const login = await desktop.auth('owner-login', { username, password }) as { token?: string };
+    if (!login || typeof login.token !== 'string' || !login.token) throw new Error('Owner authentication failed');
+    try {
+      const result = await desktop.subscription('entitlement', {}, login.token) as SubscriptionStatus;
+      if (!result || typeof result.valid !== 'boolean' || typeof result.status !== 'string' ||
+          typeof result.planCode !== 'string' || (result.expiresAt !== null && typeof result.expiresAt !== 'string')) {
+        throw new Error('Invalid subscription status');
+      }
+      return result;
+    } finally {
+      await desktop.auth('logout', { token: login.token }).catch(() => undefined);
+    }
+  }
   clearSession() { this.ownerSession = ''; }
 }
 
