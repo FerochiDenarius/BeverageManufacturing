@@ -33,3 +33,27 @@ def test_invalid_service_name(tmp_path):
     with pytest.raises(ValueError):
         supervisor.start("../other")
     supervisor.close()
+
+
+def test_failed_replacement_retries_until_recovered(tmp_path, monkeypatch):
+    supervisor = Supervisor(tmp_path, "test-workspace")
+    try:
+        first = supervisor.start("production")
+        process = supervisor.children["production"].process
+        process.kill()
+        process.wait(timeout=5)
+
+        def failed_start(name):
+            raise OSError(f"Temporary failure starting {name}")
+
+        with monkeypatch.context() as context:
+            context.setattr(supervisor, "start", failed_start)
+            assert supervisor.poll() == {"production": "retry-pending"}
+            with pytest.raises(KeyError):
+                supervisor.discovery.resolve("production")
+        assert supervisor.poll() == {"production": "restarted"}
+        assert supervisor.discovery.resolve("production").generation != first.generation
+        supervisor.stop("production")
+        assert supervisor.poll() == {}
+    finally:
+        supervisor.close()

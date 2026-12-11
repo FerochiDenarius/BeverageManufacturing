@@ -33,6 +33,7 @@ class Supervisor:
         self.discovery = Discovery()
         self.credentials: dict[str, str] = {}
         self.children: dict[str, Child] = {}
+        self.managed: set[str] = set()
         self.closed = False
         self.restarts: dict[str, int] = {}
 
@@ -86,6 +87,9 @@ class Supervisor:
                     self.children[name] = Child(process, endpoint)
                     self.credentials[generation] = token
                     self.discovery.publish(endpoint)
+                    if name not in self.managed:
+                        self.restarts.pop(name, None)
+                    self.managed.add(name)
                     return endpoint
                 time.sleep(0.1)
             raise TimeoutError("Service health check timed out")
@@ -122,23 +126,31 @@ class Supervisor:
         if process.stdout:
             process.stdout.close()
 
-    def stop(self, name: str) -> None:
+    def _stop_child(self, name: str) -> None:
         child = self.children[name]
         self.discovery.withdraw(name, child.endpoint.generation)
         self.credentials.pop(child.endpoint.generation, None)
         self._terminate(child.process)
         del self.children[name]
 
+    def stop(self, name: str) -> None:
+        if name in self.children:
+            self._stop_child(name)
+        self.managed.discard(name)
+
     def poll(self) -> dict[str, str]:
         """One monitoring tick; bounded recovery, no infinite restart loop."""
         result = {}
-        for name, child in list(self.children.items()):
-            if child.process.poll() is None and self._healthy(child.endpoint, self.credentials.get(child.endpoint.generation, '')):
+        for name in sorted(self.managed):
+            child = self.children.get(name)
+            if child is not None and child.process.poll() is None and self._healthy(child.endpoint, self.credentials.get(child.endpoint.generation, '')):
                 result[name] = "healthy"
                 continue
-            self.stop(name)
+            if child is not None:
+                self._stop_child(name)
             count = self.restarts.get(name, 0)
             if count >= 3:
+                self.managed.remove(name)
                 result[name] = "failed"
                 continue
             self.restarts[name] = count + 1
@@ -146,10 +158,11 @@ class Supervisor:
                 self.start(name)
                 result[name] = "restarted"
             except Exception:
-                result[name] = "failed"
+                result[name] = "retry-pending" if self.restarts[name] < 3 else "failed"
         return result
 
     def close(self) -> None:
         self.closed = True
         for name in reversed(list(self.children)):
             self.stop(name)
+        self.managed.clear()
