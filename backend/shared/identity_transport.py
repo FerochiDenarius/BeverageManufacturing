@@ -48,7 +48,8 @@ class IdentityTransport:
         routes = {"status": ("GET", "status"), "company": ("PUT", "company"),
                   "owner": ("PUT", "owner"), "owner-security": ("PUT", "owner-security"),
                   "owner-login": ("POST", "owner-login"), "create-branch": ("POST", "branches"),
-                  "list-branches": ("GET", "branches"), "roles": ("GET", "roles"), "device": ("POST", "devices")}
+                  "list-branches": ("GET", "branches"), "roles": ("GET", "roles"), "device": ("POST", "devices"),
+                  "list-staff": ("GET", "staff"), "create-staff": ("POST", "staff")}
         if operation not in routes:
             raise ValueError("Unknown setup operation")
         method, path = routes[operation]

@@ -9,6 +9,7 @@ from pathlib import Path
 from shared.migrate import upgrade
 import uvicorn
 from fastapi import FastAPI, Request, HTTPException
+from catalog_sync import CATALOG_EVENT_TOPICS, record_catalog_event
 from inventory_catalog import install_catalog_routes
 from sqlalchemy.orm import Session
 from shared.storage import service_engine
@@ -46,12 +47,16 @@ def main():
     @app.post("/internal/events")
     def receive(request: Request, event: dict):
         require_service_token(request, token)
-        # Only an explicit infrastructure probe is supported until domain handlers exist.
-        if event.get("topic") != "infrastructure.probe":
+        topic = event.get("topic")
+        if topic == "infrastructure.probe":
+            handler = lambda session, envelope: None
+        elif args.name == "synchronization" and isinstance(topic, str) and topic in CATALOG_EVENT_TOPICS:
+            handler = record_catalog_event
+        else:
             raise HTTPException(422, "Unsupported event topic")
         try:
             with Session(engine) as session, session.begin():
-                consume(session, workspace_id, event, lambda session, envelope: None)
+                consume(session, workspace_id, event, handler)
         except (ValueError, KeyError, TypeError):
             raise HTTPException(422, "Invalid event") from None
         return {"event_id": event["id"], "committed": True}

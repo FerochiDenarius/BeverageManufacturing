@@ -10,7 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from shared.events import enqueue
+from shared.delivery import publish
 from shared.service_security import require_service_token
 
 
@@ -70,10 +70,10 @@ def record_move(session, workspace, scope, item, move_id, quantity, balance, rea
         result_milli, reason, created_at) VALUES (:id, :item, :actor, :quantity, :balance, :reason, :created)"""),
         {"id": move_id, "item": item, "actor": scope.accountId, "quantity": quantity,
          "balance": balance, "reason": reason, "created": created_at})
-    enqueue(session, workspace, "inventory.stock-movement", {
+    publish(session, workspace, "inventory.stock-movement", {
         "movementId": move_id, "itemId": item, "branchId": scope.branchId, "companyId": scope.companyId,
         "quantityMilli": quantity, "balanceMilli": balance, "createdAt": created_at,
-    })
+    }, ["synchronization"])
 
 
 def create_item(session, workspace, scope, kind, params):
@@ -93,8 +93,8 @@ def create_item(session, workspace, scope, kind, params):
         category, unit, size, supplier, price_minor, stock_milli, reorder_milli)
         VALUES (:id, :company, :branch, :kind, :name, :identity, :category, :unit, :size,
         :supplier, :price_minor, :stock_milli, :reorder_milli)"""), row)
-    enqueue(session, workspace, "inventory.catalog-created", {**item_payload(row),
-        "branchId": scope.branchId, "companyId": scope.companyId})
+    publish(session, workspace, "inventory.catalog-created", {**item_payload(row),
+        "branchId": scope.branchId, "companyId": scope.companyId}, ["synchronization"])
     if stock:
         record_move(session, workspace, scope, identifier, str(uuid4()), stock, stock, "Opening stock")
     return item_payload(row)

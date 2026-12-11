@@ -1,6 +1,6 @@
 import type { Branch, InventoryAdjustment, InventoryMovement, NewProduct, NewRawMaterial, Product, RawMaterial } from '../domain/models';
 
-type SetupOperation = 'status' | 'company' | 'owner' | 'owner-security' | 'owner-login' | 'create-branch' | 'list-branches' | 'roles' | 'device';
+type SetupOperation = 'status' | 'company' | 'owner' | 'owner-security' | 'owner-login' | 'create-branch' | 'list-branches' | 'roles' | 'device' | 'list-staff' | 'create-staff';
 type AuthOperation = 'login' | 'owner-login' | 'logout' | 'introspect';
 interface BeverageBridge {
   setup(operation: SetupOperation, payload: Record<string, unknown>, ownerSession?: string): Promise<unknown>;
@@ -9,6 +9,7 @@ interface BeverageBridge {
   catalog(operation: string, branchId: string, payload: Record<string, unknown>, session: string): Promise<unknown>;
 }
 export type SubscriptionStatus = { valid: boolean; status: string; expiresAt: string | null; planCode: string; branchId?: string };
+export type SuiteStaff = { id: string; fullName: string; username: string; role: string; branchName: string };
 export interface CatalogSession {
   branches: Branch[];
   close(): Promise<unknown>;
@@ -67,6 +68,10 @@ export class SuiteSetupBridge {
   async listBranches() { return bridge().setup('list-branches', {}, this.ownerSession); }
   async activateDevice(payload: Record<string, unknown>) { return bridge().setup('device', payload, this.ownerSession); }
   async roles() { return bridge().setup('roles', {}, this.ownerSession) as Promise<Array<{role: string; permissions: string[]}>>; }
+  async listStaff() { return bridge().setup('list-staff', {}, this.ownerSession) as Promise<SuiteStaff[]>; }
+  async createStaff(payload: { branchId: string; fullName: string; username: string; role: string; password: string }) {
+    return bridge().setup('create-staff', payload, this.ownerSession) as Promise<SuiteStaff>;
+  }
   private async operationalOwner(username: string, password: string) {
     const desktop = bridge();
     const login = await desktop.auth('owner-login', { username, password }) as { token?: string };

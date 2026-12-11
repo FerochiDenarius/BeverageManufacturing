@@ -93,7 +93,8 @@ def host_app(workspace_id, port, token, ready, authority=None, router=None):
         require_service_token(request, token)
         if authority is None or not ready():
             raise HTTPException(503, "Setup authority unavailable")
-        if operation not in {"status", "company", "owner", "owner-security", "owner-login", "create-branch", "list-branches", "roles", "device"}:
+        if operation not in {"status", "company", "owner", "owner-security", "owner-login", "create-branch", "list-branches",
+                             "roles", "device", "list-staff", "create-staff"}:
             raise HTTPException(404, "Unknown setup operation")
         try:
             return authority.setup(operation, payload, request.headers.get("x-owner-session", ""))

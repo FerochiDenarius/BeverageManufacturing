@@ -6,7 +6,7 @@ import { packagingUnits, productionLines } from '../../data/mockData';
 import { SetupPageFrame } from '../BusinessProfilePage';
 import { Button, DataTable, Panel, StatusBadge, TextField } from '../../components/ui';
 
-import { suiteSetup, type CatalogSession, type SetupStatus, type SubscriptionStatus } from '../../services/suiteSetupBridge';
+import { suiteSetup, type CatalogSession, type SetupStatus, type SubscriptionStatus, type SuiteStaff } from '../../services/suiteSetupBridge';
 
 
 export function FactoryBranchPage({ navigate, notify }: PageProps) {
@@ -45,7 +45,7 @@ export function FactoryBranchPage({ navigate, notify }: PageProps) {
         </DataTable>
       </Panel>
     </div>
-    <div className="setup-columns setup-secondary-grid">
+    {!suiteSetup.isAvailable() && <div className="setup-columns setup-secondary-grid">
       <Panel title="Production Lines" description="Configured manufacturing lines shown in the setup preview.">
         <DataTable headers={['Production Line', 'Product Type', 'Status']}>
           {productionLines.map((line) => <tr key={line.id}><td><strong>{line.name}</strong></td><td>{line.productType}</td><td><StatusBadge status={line.status} /></td></tr>)}
@@ -56,7 +56,7 @@ export function FactoryBranchPage({ navigate, notify }: PageProps) {
           {packagingUnits.map((item) => <tr key={item.id}><td><strong>{item.type}</strong></td><td>{item.unit}</td><td>{item.description}</td></tr>)}
         </DataTable>
       </Panel>
-    </div>
+    </div>}
   </SetupPageFrame>;
 }
 
@@ -130,16 +130,84 @@ export function OwnerSetupPage({ service, navigate, notify }: PageProps) {
   </SetupPageFrame>;
 }
 
-export function RolesSetupPage({ navigate }: PageProps) {
+export function RolesSetupPage({ navigate, notify }: PageProps) {
   const [roles, setRoles] = useState<Array<{role: string; permissions: string[]}>>([]);
-  const [error, setError] = useState('');
-  useEffect(() => { suiteSetup.roles().then(setRoles).catch(() => setError('Unable to load authorised roles. Sign in as owner first.')); }, []);
-  return <SetupPageFrame active="setup-roles" title="Roles & Permissions" description="Review the permissions supplied by the Business Suite." navigate={navigate} onBack={() => navigate('setup-factory')} onContinue={roles.length && !error ? () => navigate('setup-device') : undefined}>
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [staff, setStaff] = useState<SuiteStaff[]>([]);
+  const [fullName, setFullName] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [branchId, setBranchId] = useState('');
+  const [role, setRole] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.all([suiteSetup.roles(), suiteSetup.listBranches(), suiteSetup.listStaff()]).then(([availableRoles, branchRows, accounts]) => {
+      if (!active) return;
+      setRoles(availableRoles);
+      setBranches((branchRows as Branch[]).filter(branch => branch.status === 'Active'));
+      setStaff(accounts);
+    }).catch(() => {
+      if (active) setLoadError('Unable to load staff or permissions. Sign in as owner first.');
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  const addStaff = async (event: FormEvent) => {
+    event.preventDefault();
+    if (saving) return;
+    if (!fullName.trim() || !username.trim() || password.length < 8 || !branchId || !role) {
+      setSaveError('Enter the name, username, branch, role and a password of at least 8 characters.');
+      return;
+    }
+    setSaving(true);
+    setSaveError('');
+    try {
+      const created = await suiteSetup.createStaff({ branchId, role, fullName: fullName.trim(), username: username.trim(), password });
+      setStaff(accounts => [created, ...accounts]);
+      setFullName('');
+      setUsername('');
+      notify({ tone: 'info', text: 'Staff account created.' });
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Staff account could not be created.');
+    } finally {
+      setPassword('');
+      setSaving(false);
+    }
+  };
+
+  return <SetupPageFrame active="setup-roles" title="Roles & Permissions" description="Assign Business Suite roles to staff accounts." navigate={navigate} onBack={() => navigate('setup-factory')} onContinue={roles.length && !saving ? () => navigate('setup-device') : undefined}>
+    {loadError && <p role="alert" className="form-error">{loadError}</p>}
+    {loading && <p role="status">Loading staff and permissions…</p>}
+    {!loading && !loadError && <div className="setup-columns">
+      <Panel title="Staff Accounts">
+        <form className="setup-form-grid" onSubmit={addStaff}>
+          <TextField label="Staff Name" value={fullName} onChange={setFullName} required disabled={saving} />
+          <TextField label="Staff Username" value={username} onChange={setUsername} required disabled={saving} />
+          <label className="field"><span>Branch</span><select value={branchId} onChange={event => setBranchId(event.target.value)} required disabled={saving}>
+            <option value="">Select an active branch</option>
+            {branches.map(branch => <option value={branch.id} key={branch.id}>{branch.name}</option>)}
+          </select></label>
+          <label className="field"><span>Role</span><select value={role} onChange={event => setRole(event.target.value)} required disabled={saving}>
+            <option value="">Select a staff role</option>
+            {roles.map(({ role }) => <option value={role} key={role}>{role.replace(/_/g, ' ')}</option>)}
+          </select></label>
+          <TextField label="Initial Password" type="password" value={password} onChange={setPassword} required disabled={saving} />
+          <Button type="submit" disabled={saving || !branches.length}>{saving ? 'Creating…' : 'Create Staff Account'}</Button>
+        </form>
+        {saveError && <p role="alert" className="form-error">{saveError}</p>}
+        <DataTable headers={['Staff', 'Username', 'Branch', 'Role']} emptyText="No staff accounts have been added.">
+          {staff.map(account => <tr key={account.id}><td>{account.fullName}</td><td>{account.username}</td><td>{account.branchName}</td><td>{account.role.replace(/_/g, ' ')}</td></tr>)}
+        </DataTable>
+      </Panel>
     <Panel title="Business Roles" description="Staff permissions are assigned through the Suite authorization system.">
-      {error && <p role="alert" className="form-error">{error}</p>}
-      {!error && !roles.length && <p>Loading roles…</p>}
       <div className="role-list">{roles.map(role => <div className="role-option" key={role.role}><span><strong>{role.role.replace(/_/g, ' ')}</strong><small>{role.permissions.join(', ')}</small></span></div>)}</div>
     </Panel>
+    </div>}
   </SetupPageFrame>;
 }
 

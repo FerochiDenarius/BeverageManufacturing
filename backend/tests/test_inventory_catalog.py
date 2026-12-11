@@ -1,9 +1,12 @@
+import time
 from uuid import uuid4
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
+from runtime import Runtime
+from shared.delivery import Delivery, envelope
 from shared.events import Outbox
 from shared.storage import service_engine
 from supervisor.manager import Supervisor
@@ -65,3 +68,47 @@ def test_catalog_and_stock_transactions_survive_worker_restart(tmp_path):
             ]
     finally:
         engine.dispose()
+
+
+def test_inventory_events_wait_for_sync_and_are_committed_once(tmp_path):
+    workspace = "catalog-sync-fixture"
+    runtime = Runtime(tmp_path, workspace, ["inventory", "synchronization"], interval=0.1)
+    runtime.start()
+    producer = service_engine("inventory", tmp_path / "services/inventory")
+    consumer = service_engine("synchronization", tmp_path / "services/synchronization")
+    try:
+        monitor = runtime.monitor
+        supervisor = monitor.supervisor
+        with monitor.lock:
+            supervisor.stop("synchronization")
+        created = runtime.router.call("create-material", {"companyId": "company", "branchId": "factory", "accountId": "operator",
+            "payload": {"name": "Sugar", "category": "Ingredient", "unit": "kg", "supplier": "Fixture Supplier",
+                        "stock": 20, "reorderLevel": 5}})
+        assert created["stock"] == 20
+        with Session(producer) as session:
+            assert len(session.scalars(select(Delivery).where(Delivery.status == "PENDING")).all()) == 2
+        monitor.start_service("synchronization")
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            with Session(producer) as session:
+                delivered = session.scalars(select(Delivery).where(Delivery.status == "DELIVERED")).all()
+                if len(delivered) == 2:
+                    replay = envelope(session, delivered[0])
+                    break
+            time.sleep(0.2)
+        else:
+            raise AssertionError("The synchronization worker did not receive both inventory events")
+        endpoint = supervisor.discovery.resolve("synchronization")
+        headers = {"Authorization": "Bearer " + supervisor.credentials[endpoint.generation]}
+        with httpx.Client(timeout=5, trust_env=False) as client:
+            response = client.post(endpoint.url + "/internal/events", headers=headers, json=replay)
+            assert response.status_code == 200 and response.json()["committed"] is True
+        with consumer.connect() as connection:
+            rows = connection.execute(text("SELECT topic, company_id, branch_id FROM catalog_sync_journal ORDER BY topic")).all()
+            assert rows == [("inventory.catalog-created", "company", "factory"),
+                            ("inventory.stock-movement", "company", "factory")]
+            assert connection.execute(text("SELECT COUNT(*) FROM event_inbox")).scalar_one() == 2
+    finally:
+        runtime.close()
+        producer.dispose()
+        consumer.dispose()
