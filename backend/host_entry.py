@@ -13,6 +13,9 @@ from shared.identity_transport import IdentityTransport
 import uvicorn
 
 from runtime import Runtime
+from gateway.main import CATALOG_PERMISSIONS
+from shared.authorization import authorize
+from shared.host_identity import HostIdentityAuthority
 from shared.service_security import require_service_token
 
 INDUSTRY = "BEVERAGE_WATER_MANUFACTURING"
@@ -32,7 +35,12 @@ class OwnerLoginPayload(BaseModel):
 class SessionPayload(BaseModel):
     token: str = Field(min_length=1, max_length=128)
 
-def host_app(workspace_id, port, token, ready, authority=None):
+class CatalogRequest(BaseModel):
+    branchId: str = Field(min_length=1, max_length=36)
+    payload: dict
+
+
+def host_app(workspace_id, port, token, ready, authority=None, router=None):
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.get("/health")
@@ -115,6 +123,32 @@ def host_app(workspace_id, port, token, ready, authority=None):
         except (httpx.HTTPError, ValueError):
             raise HTTPException(503, "Subscription authority unavailable") from None
 
+    @app.post("/internal/catalog/{operation}")
+    def catalog(operation: str, query: CatalogRequest, request: Request):
+        require_service_token(request, token)
+        permission = CATALOG_PERMISSIONS.get(operation)
+        if permission is None:
+            raise HTTPException(404, "Unknown catalog operation")
+        if authority is None or not ready() or router is None:
+            raise HTTPException(503, "Catalog unavailable")
+        session = request.headers.get("x-industry-session", "")
+        if not 1 <= len(session) <= 128:
+            raise HTTPException(401, "Beverage session required")
+        try:
+            scope = authority.operation_session(session)
+            if not isinstance(scope, dict):
+                raise ValueError("Invalid catalog authority response")
+        except httpx.HTTPStatusError as error:
+            status = error.response.status_code
+            raise HTTPException(status if status in (401, 403, 429) else 503, "Catalog authorization unavailable") from None
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(503, "Catalog authorization unavailable") from None
+        identity = HostIdentityAuthority(lambda _: scope, workspace_id, scope.get("installation_id"))
+        principal = authorize(identity, session, workspace_id=workspace_id, company_id=scope.get("company_id"),
+                              installation_id=scope.get("installation_id"), permission=permission, branch_id=query.branchId)
+        return router.call(operation, {"companyId": principal.company_id, "branchId": query.branchId,
+                                       "accountId": principal.account_id, "payload": query.payload})
+
     return app
 
 
@@ -155,7 +189,7 @@ def main():
                     )
                 except (KeyError, LookupError):
                     return False
-            server = uvicorn.Server(uvicorn.Config(host_app(workspace_id, port, token, ready, authority),
+            server = uvicorn.Server(uvicorn.Config(host_app(workspace_id, port, token, ready, authority, runtime.router),
                                                    log_config=None, access_log=False))
             def shutdown():
                 parent_closed.wait()

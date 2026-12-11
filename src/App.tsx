@@ -10,7 +10,8 @@ import { InventoryPage, ProductsPage, ProductionPage, QualityPage, RawMaterialsP
 import { CashierPage, DistributionPage, SalesPage } from './pages/operations/SalesPages';
 import { EntityPage, FinancePage, ReportsPage, SettingsPage } from './pages/operations/AdminPages';
 import { sampleBusinessProfile } from './data/businessProfile';
-import { suiteSetup } from './services/suiteSetupBridge';
+import { suiteSetup, type CatalogSession } from './services/suiteSetupBridge';
+import { CatalogWorkspace } from './pages/operations/CatalogWorkspace';
 
 export function App() {
   const service = useMemo(() => new MockIndustryService(), []);
@@ -19,6 +20,7 @@ export function App() {
   const [starting, setStarting] = useState(() => inSuite && !window.location.hash);
   const [startupError, setStartupError] = useState('');
   const [startupAttempt, setStartupAttempt] = useState(0);
+  const [catalog, setCatalog] = useState<CatalogSession>();
   const [toast, setToast] = useState<ToastMessage>();
   const [brandColor, setBrandColor] = useState(sampleBusinessProfile.brandColor);
   const [theme, setTheme] = useState<Theme>(() => {
@@ -61,6 +63,15 @@ export function App() {
     setStarting(true);
     setStartupAttempt(attempt => attempt + 1);
   }}>Retry</button></main>;
+  if (catalog) return <div className="app-root">
+    <CatalogWorkspace session={catalog} notify={notify} onSignOut={() => {
+      setCatalog(undefined);
+      suiteSetup.clearSession();
+      navigate('setup-owner');
+      void catalog.close().catch(() => undefined);
+    }} />
+    {toast && <Toast {...toast} onClose={() => setToast(undefined)} />}
+  </div>;
   const isSetup = route.startsWith('setup-');
   if (isSetup) {
     const setupPage = route === 'setup-profile' ? <BusinessProfilePage {...props} />
@@ -68,11 +79,11 @@ export function App() {
         : route === 'setup-owner' ? <OwnerSetupPage {...props} />
           : route === 'setup-roles' ? <RolesSetupPage {...props} />
             : route === 'setup-device' ? <DeviceActivationPage {...props} />
-              : <FinishSetupPage {...props} />;
+              : <FinishSetupPage {...props} onOpenCatalog={setCatalog} />;
     return <div className="app-root" style={{ '--brand-color': brandColor } as CSSProperties}>{setupPage}{toast && <Toast {...toast} onClose={() => setToast(undefined)} />}</div>;
   }
 
-  if (inSuite) return <FinishSetupPage {...props} />;
+  if (inSuite) return <FinishSetupPage {...props} onOpenCatalog={setCatalog} />;
 
   const page = route === 'dashboard' ? <DashboardPage {...props} />
     : route === 'products' ? <ProductsPage {...props} />

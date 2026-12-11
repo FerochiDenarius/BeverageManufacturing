@@ -18,9 +18,18 @@ from gateway.routing import InternalRouter, Route
 from supervisor.manager import Supervisor
 
 
+CATALOG_PERMISSIONS = {
+    "list-products": "inventory_view", "create-product": "finished_goods_manage",
+    "list-materials": "raw_material_view", "create-material": "raw_material_manage",
+    "list-movements": "stock_movements_view", "adjust-stock": "stock_adjustments",
+}
+
+
 def attach_supervisor(supervisor: Supervisor) -> InternalRouter:
     """Host-only integration; no renderer-accessible proxy endpoint."""
-    router = InternalRouter(supervisor.discovery, supervisor.credentials,
-                            {"production.health": Route("production", "/health")})
+    routes = {"production.health": Route("production", "/health")}
+    routes.update({operation: Route("inventory", f"/internal/inventory/{operation}", "POST")
+                   for operation in CATALOG_PERMISSIONS})
+    router = InternalRouter(supervisor.discovery, supervisor.credentials, routes)
     app.state.internal_router = router
     return router

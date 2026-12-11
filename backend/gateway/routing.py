@@ -9,6 +9,7 @@ from supervisor.discovery import Discovery
 class Route:
     service: str
     path: str
+    method: str = "GET"
 
 
 class InternalRouter:
@@ -19,7 +20,7 @@ class InternalRouter:
         self.routes = dict(routes)
         self.transport = transport
 
-    def call(self, operation: str):
+    def call(self, operation: str, payload=None):
         route = self.routes.get(operation)
         if route is None:
             raise HTTPException(404, "Unknown operation")
@@ -37,9 +38,12 @@ class InternalRouter:
         try:
             with httpx.Client(timeout=3, trust_env=False, follow_redirects=False,
                               transport=self.transport) as client:
-                response = client.get(endpoint.url + route.path,
-                                      headers={"Authorization": "Bearer " + token})
+                data = {"json": payload} if route.method == "POST" else {}
+                response = client.request(route.method, endpoint.url + route.path,
+                                          headers={"Authorization": "Bearer " + token}, **data)
                 if response.status_code != 200:
+                    if route.method == "POST" and response.status_code in (400, 403, 404, 409, 422):
+                        raise HTTPException(response.status_code, response.json().get("detail", "Request rejected"))
                     raise HTTPException(502, "Internal service rejected request")
                 return response.json()
         except (httpx.HTTPError, ValueError):

@@ -6,7 +6,7 @@ import { packagingUnits, productionLines } from '../../data/mockData';
 import { SetupPageFrame } from '../BusinessProfilePage';
 import { Button, DataTable, Panel, StatusBadge, TextField } from '../../components/ui';
 
-import { suiteSetup, type SetupStatus, type SubscriptionStatus } from '../../services/suiteSetupBridge';
+import { suiteSetup, type CatalogSession, type SetupStatus, type SubscriptionStatus } from '../../services/suiteSetupBridge';
 
 
 export function FactoryBranchPage({ navigate, notify }: PageProps) {
@@ -183,7 +183,9 @@ export function DeviceActivationPage({ navigate, notify }: PageProps) {
   </SetupPageFrame>;
 }
 
-function SuiteSetupSummary({ navigate }: Pick<PageProps, 'navigate'>) {
+type FinishSetupProps = PageProps & { onOpenCatalog?: (session: CatalogSession) => void };
+
+function SuiteSetupSummary({ navigate, onOpenCatalog }: Pick<FinishSetupProps, 'navigate' | 'onOpenCatalog'>) {
   const [status, setStatus] = useState<SetupStatus>();
   const [failed, setFailed] = useState(false);
   const [username, setUsername] = useState('');
@@ -206,13 +208,16 @@ function SuiteSetupSummary({ navigate }: Pick<PageProps, 'navigate'>) {
     ['Subscription Verification', status.subscriptionVerified || subscription?.valid === true],
   ] as const : [];
 
-  const verify = async (event: FormEvent) => {
-    event.preventDefault();
+  const verify = async (open: boolean) => {
     if (!status?.deviceActivated || checking) return;
+    if (!username.trim() || !password) { setSubscriptionError('Enter your owner credentials.'); return; }
     setChecking(true);
     setSubscription(undefined);
     setSubscriptionError('');
-    try { setSubscription(await suiteSetup.verifySubscription(username.trim(), password)); }
+    try {
+      if (open && onOpenCatalog) onOpenCatalog(await suiteSetup.openCatalog(username.trim(), password));
+      else setSubscription(await suiteSetup.verifySubscription(username.trim(), password));
+    }
     catch (error) { setSubscriptionError(error instanceof Error ? error.message : 'Could not verify subscription.'); }
     finally { setPassword(''); setChecking(false); }
   };
@@ -222,20 +227,20 @@ function SuiteSetupSummary({ navigate }: Pick<PageProps, 'navigate'>) {
       {failed && <p role="alert">Business Suite setup status is unavailable.</p>}
       {!failed && !status && <p role="status">Checking setup status…</p>}
       <div className="summary-list">{checks.map(([label, complete]) => <div className="summary-row" key={label}><strong>{label}</strong><StatusBadge status={complete ? 'Verified' : 'Pending'} /></div>)}</div>
-      {status?.deviceActivated && <form className="setup-form-grid" onSubmit={verify}>
+      {status?.deviceActivated && <form className="setup-form-grid" onSubmit={event => { event.preventDefault(); void verify(false); }}>
         <TextField label="Owner Username or Email" value={username} onChange={setUsername} required disabled={checking} />
         <TextField label="Owner Password" type="password" value={password} onChange={setPassword} required disabled={checking} />
         <Button type="submit" disabled={checking}>{checking ? 'Checking…' : 'Check Subscription'}</Button>
+        {onOpenCatalog && <Button variant="secondary" disabled={checking} onClick={() => void verify(true)}>Open Stock Workspace</Button>}
         {subscription && <p role="status">{subscription.valid ? `Verified ${subscription.planCode} subscription.` : `Subscription status: ${subscription.status}.`}</p>}
         {subscriptionError && <p role="alert" className="form-error">{subscriptionError}</p>}
       </form>}
-      {status && <p>Operational screens are pending integration.</p>}
     </Panel>
   </SetupPageFrame>;
 }
 
-export function FinishSetupPage(props: PageProps) {
-  return suiteSetup.isAvailable() ? <SuiteSetupSummary navigate={props.navigate} /> : <PreviewSetupSummary {...props} />;
+export function FinishSetupPage(props: FinishSetupProps) {
+  return suiteSetup.isAvailable() ? <SuiteSetupSummary navigate={props.navigate} onOpenCatalog={props.onOpenCatalog} /> : <PreviewSetupSummary {...props} />;
 }
 
 function PreviewSetupSummary({ service, navigate }: PageProps) {

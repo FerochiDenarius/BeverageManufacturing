@@ -99,7 +99,7 @@ export type Payment = { id: string; receiptNumber: string; invoiceNumber: string
 export type SetupDraft = { profile?: BusinessProfile; branches?: Branch[]; ownerName?: string; ownerEmail?: string; roles?: string[] };
 export type InventoryMovement = { id: string; date: string; item: string; type: 'Production' | 'Sale' | 'Adjustment' | 'Purchase'; quantity: number; reference: string; branch: string };
 export type MaterialConsumption = { id: string; date: string; batchNumber: string; product: string; material: string; quantity: number; unit: string };
-export type InventoryAdjustment = { itemId: string; quantity: number; reason: string; itemType: 'product' | 'material' };
+export type InventoryAdjustment = { requestId?: string; itemId: string; quantity: number; reason: string; itemType: 'product' | 'material' };
 export type NewPayment = { invoiceNumber: string; amount: number; method: Payment['method'] };
 export type NewQualityCheck = Pick<QualityCheck, 'batchNumber' | 'product' | 'testType' | 'testedBy' | 'testDate'>;
 

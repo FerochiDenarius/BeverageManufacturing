@@ -1,11 +1,26 @@
+import type { Branch, InventoryAdjustment, InventoryMovement, NewProduct, NewRawMaterial, Product, RawMaterial } from '../domain/models';
+
 type SetupOperation = 'status' | 'company' | 'owner' | 'owner-security' | 'owner-login' | 'create-branch' | 'list-branches' | 'roles' | 'device';
 type AuthOperation = 'login' | 'owner-login' | 'logout' | 'introspect';
 interface BeverageBridge {
   setup(operation: SetupOperation, payload: Record<string, unknown>, ownerSession?: string): Promise<unknown>;
   auth(operation: AuthOperation, payload: Record<string, unknown>): Promise<unknown>;
   subscription(operation: 'entitlement', payload: Record<string, unknown>, session: string): Promise<unknown>;
+  catalog(operation: string, branchId: string, payload: Record<string, unknown>, session: string): Promise<unknown>;
 }
-export type SubscriptionStatus = { valid: boolean; status: string; expiresAt: string | null; planCode: string };
+export type SubscriptionStatus = { valid: boolean; status: string; expiresAt: string | null; planCode: string; branchId?: string };
+export interface CatalogSession {
+  branches: Branch[];
+  close(): Promise<unknown>;
+  service(branchId: string): {
+    getProducts(): Promise<Product[]>;
+    createProduct(data: NewProduct): Promise<Product>;
+    getRawMaterials(): Promise<RawMaterial[]>;
+    createRawMaterial(data: NewRawMaterial): Promise<RawMaterial>;
+    getInventoryMovements(): Promise<InventoryMovement[]>;
+    adjustInventory(data: InventoryAdjustment): Promise<void>;
+  };
+}
 export interface SetupStatus {
   workspaceId: string;
   industryId: string;
@@ -52,19 +67,50 @@ export class SuiteSetupBridge {
   async listBranches() { return bridge().setup('list-branches', {}, this.ownerSession); }
   async activateDevice(payload: Record<string, unknown>) { return bridge().setup('device', payload, this.ownerSession); }
   async roles() { return bridge().setup('roles', {}, this.ownerSession) as Promise<Array<{role: string; permissions: string[]}>>; }
-  async verifySubscription(username: string, password: string): Promise<SubscriptionStatus> {
+  private async operationalOwner(username: string, password: string) {
     const desktop = bridge();
     const login = await desktop.auth('owner-login', { username, password }) as { token?: string };
     if (!login || typeof login.token !== 'string' || !login.token) throw new Error('Owner authentication failed');
+    return login.token;
+  }
+  private async subscription(session: string): Promise<SubscriptionStatus> {
+    const result = await bridge().subscription('entitlement', {}, session) as SubscriptionStatus;
+    if (!result || typeof result.valid !== 'boolean' || typeof result.status !== 'string' ||
+        typeof result.planCode !== 'string' || (result.expiresAt !== null && typeof result.expiresAt !== 'string')) {
+      throw new Error('Invalid subscription status');
+    }
+    return result;
+  }
+  async verifySubscription(username: string, password: string): Promise<SubscriptionStatus> {
+    const token = await this.operationalOwner(username, password);
+    try { return await this.subscription(token); }
+    finally { await bridge().auth('logout', { token }).catch(() => undefined); }
+  }
+  async openCatalog(username: string, password: string): Promise<CatalogSession> {
+    const token = await this.operationalOwner(username, password);
+    const desktop = bridge();
+    const close = () => desktop.auth('logout', { token });
     try {
-      const result = await desktop.subscription('entitlement', {}, login.token) as SubscriptionStatus;
-      if (!result || typeof result.valid !== 'boolean' || typeof result.status !== 'string' ||
-          typeof result.planCode !== 'string' || (result.expiresAt !== null && typeof result.expiresAt !== 'string')) {
-        throw new Error('Invalid subscription status');
-      }
-      return result;
-    } finally {
-      await desktop.auth('logout', { token: login.token }).catch(() => undefined);
+      const entitlement = await this.subscription(token);
+      if (!entitlement.valid) throw new Error('An active Beverage subscription is required.');
+      if (typeof entitlement.branchId !== 'string' || !entitlement.branchId) throw new Error('Subscription branch is unavailable.');
+      const principal = await desktop.auth('introspect', { token }) as { branch_ids?: string[] } | null;
+      const branches = (await this.listBranches() as Branch[]).filter(branch =>
+        branch.id === entitlement.branchId && principal?.branch_ids?.includes(branch.id));
+      if (!branches.length) throw new Error('Sign in on the Owner Account page before opening a branch.');
+      return { branches, close, service: (branchId) => {
+        const call = <T,>(operation: string, payload: Record<string, unknown> = {}) =>
+          desktop.catalog(operation, branchId, payload, token) as Promise<T>;
+        return {
+          getProducts: () => call('list-products'), createProduct: data => call('create-product', data),
+          getRawMaterials: () => call('list-materials'), createRawMaterial: data => call('create-material', data),
+          getInventoryMovements: () => call('list-movements'),
+          adjustInventory: async data => { await call('adjust-stock', data); },
+        };
+      } };
+    } catch (error) {
+      await close().catch(() => undefined);
+      throw error;
     }
   }
   clearSession() { this.ownerSession = ''; }

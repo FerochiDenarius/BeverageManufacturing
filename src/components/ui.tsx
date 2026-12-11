@@ -46,10 +46,10 @@ export function Button({ children, variant = 'primary', type = 'button', disable
   return <button type={type} className={`button ${variant} ${className}`} disabled={disabled} onClick={onClick}>{children}</button>;
 }
 
-export function Modal({ title, children, onClose, onSubmit, submitLabel = 'Add record', busy }: { title: string; children: ReactNode; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void; submitLabel?: string; busy?: boolean }) {
+export function Modal({ title, children, onClose, onSubmit, submitLabel = 'Add record', busy, preview = true }: { title: string; children: ReactNode; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void; submitLabel?: string; busy?: boolean; preview?: boolean }) {
   return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <form className="modal" role="dialog" aria-modal="true" aria-label={title} onSubmit={onSubmit}>
-      <header><div><h2>{title}</h2><p>Preview data is held in memory and resets on reload.</p></div><button className="icon-button" type="button" aria-label="Close dialog" onClick={onClose}><X size={18} /></button></header>
+      <header><div><h2>{title}</h2>{preview && <p>Preview data is held in memory and resets on reload.</p>}</div><button className="icon-button" type="button" aria-label="Close dialog" onClick={onClose}><X size={18} /></button></header>
       <div className="modal-body">{children}</div>
       <footer><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? 'Working…' : submitLabel}</Button></footer>
     </form>

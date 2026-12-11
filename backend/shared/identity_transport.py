@@ -25,6 +25,9 @@ class IdentityTransport:
             raise ValueError("Invalid authority response")
         return result
 
+    def operation_session(self, token):
+        return self._post("operation-session", {"token": token})
+
     def login(self, username, password, branch_id):
         result = self._post("login", {"username": username, "password": password, "branchId": branch_id})
         if not isinstance(result, dict) or not isinstance(result.get("token"), str) or not result["token"]:
