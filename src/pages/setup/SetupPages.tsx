@@ -214,6 +214,7 @@ export function RolesSetupPage({ navigate, notify }: PageProps) {
 export function DeviceActivationPage({ navigate, notify }: PageProps) {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [branchId, setBranchId] = useState('');
+  const [enrollmentToken, setEnrollmentToken] = useState('');
   const [activated, setActivated] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -226,14 +227,14 @@ export function DeviceActivationPage({ navigate, notify }: PageProps) {
     }).catch(() => setError('Unable to retrieve installation status. Sign in as owner first.'));
   }, []);
   const activate = async () => {
-    if (busy || !branchId || activated) return;
+    if (busy || !branchId || !enrollmentToken.trim() || activated) return;
     setBusy(true); setError('');
     try {
-      await suiteSetup.activateDevice({ branchId, deviceType: 'Desktop', validity: 'Permanent', deviceRole: 'Branch Workstation' });
+      await suiteSetup.activateDevice({ branchId, deviceType: 'Desktop', validity: 'Permanent', deviceRole: 'Branch Workstation', enrollmentToken: enrollmentToken.trim() });
       const status = await suiteSetup.status();
       setActivated(status.deviceActivated);
-      if (!status.deviceActivated) setError('Registration is pending. Retry when the Developer Console is reachable.');
-      else notify({ tone: 'info', text: 'Device activation verified.' });
+      if (!status.deviceActivated) setError('Registration is pending. Check the enrollment token and Developer Console connection, then retry.');
+      else { setEnrollmentToken(''); notify({ tone: 'info', text: 'Device activation verified.' }); }
     } catch (e) { setError(e instanceof Error ? e.message : 'Device activation failed'); }
     finally { setBusy(false); }
   };
@@ -244,7 +245,9 @@ export function DeviceActivationPage({ navigate, notify }: PageProps) {
       </Panel>
       <Panel title="Device Registration" description="Register this installation for an active branch.">
         <label className="form-field"><span>Select branch</span><select value={branchId} disabled={busy || activated} onChange={e => setBranchId(e.target.value)}>{branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>
-        <Button className="full-button" disabled={busy || activated || !branchId} onClick={() => void activate()}>{busy ? 'Registering…' : activated ? 'Activated' : 'Activate Device'}</Button>
+        <label className="form-field"><span>Enrollment Token</span><input type="password" autoComplete="off" spellCheck={false} value={enrollmentToken} disabled={busy || activated} required onChange={e => setEnrollmentToken(e.target.value)} placeholder="Paste Developer Console enrollment token" /></label>
+        <p>Generate a token for YenkasaBusinessSuite in the Developer Console.</p>
+        <Button className="full-button" disabled={busy || activated || !branchId || !enrollmentToken.trim()} onClick={() => void activate()}>{busy ? 'Registering…' : activated ? 'Activated' : 'Activate Device'}</Button>
         {error && <p className="form-error" role="alert">{error}</p>}
       </Panel>
     </div>
