@@ -1,0 +1,20 @@
+.beverage-login-page{min-height:100vh;display:grid;place-items:center;padding:32px;box-sizing:border-box}
+.beverage-login-options{width:min(100%,460px)}
+.beverage-login-tabs{display:flex;justify-content:center;gap:24px;margin-bottom:14px}
+.beverage-login-tabs button{border:0;border-bottom:2px solid transparent;background:transparent;color:inherit;padding:12px;font:inherit;cursor:pointer}
+.beverage-login-tabs button[aria-pressed=true]{border-color:#2563eb;font-weight:700}
+.beverage-login-card{padding:34px;border:1px solid #dce5ef;border-radius:18px;background:#fff;color:#13294b;box-shadow:0 18px 45px rgba(21,47,78,.09)}
+.beverage-login-brand{display:flex;align-items:center;gap:12px;font-weight:700;margin-bottom:24px}
+.beverage-login-brand small{display:block;font-size:12px;font-weight:400}
+.beverage-login-card h2{font-size:28px;line-height:1.2;margin:0}
+.beverage-login-card>p{color:#60738f;margin:8px 0 24px}
+.beverage-login-card form{display:grid;gap:17px}
+.beverage-login-card label{display:block;font-size:13px;font-weight:700}
+.beverage-login-card input{box-sizing:border-box;width:100%;margin-top:7px;padding:12px 14px;border:1px solid #bbc8d9;border-radius:8px;background:transparent;color:inherit;font:inherit}
+.beverage-password{display:flex;align-items:center;gap:9px;border:1px solid #bbc8d9;border-radius:8px;padding:0 10px;margin-top:7px}
+.beverage-password input{border:0;margin:0;min-width:0;flex:1;padding-left:0}
+.beverage-password button{border:0;background:transparent;color:inherit;cursor:pointer;padding:5px}
+.beverage-login-card form>button{width:100%;justify-content:center;margin-top:10px}
+[data-theme=dark] .beverage-login-card{background:#1e293b;color:#f1f5f9;border-color:#334155}
+[data-theme=dark] .beverage-login-card>p{color:#b6c5d9}
+@media(max-width:500px){.beverage-login-page{padding:16px}.beverage-login-card{padding:24px}}
