@@ -155,7 +155,7 @@ def host_app(workspace_id, port, token, ready, authority=None, router=None):
         require_service_token(request, token)
         if authority is None or not ready():
             raise HTTPException(503, "Subscription authority unavailable")
-        if operation not in {"plans", "history", "entitlement", "quote", "evidence"}:
+        if operation not in {"plans", "history", "entitlement", "complete-setup", "quote", "evidence"}:
             raise HTTPException(404, "Unknown subscription operation")
         session = request.headers.get("x-industry-session", "")
         if not 1 <= len(session) <= 128:
@@ -164,8 +164,35 @@ def host_app(workspace_id, port, token, ready, authority=None, router=None):
             return authority.subscription(operation, session, payload)
         except httpx.HTTPStatusError as error:
             status = error.response.status_code
+            safe_details = {
+                "Control Center licensing configuration is invalid.",
+                "Developer Console did not authorize this installation for Beverage.",
+                "Control Center could not provision Beverage licensing for this organization. Contact support.",
+                "Control Center verification is temporarily unavailable. Try again shortly.",
+                "The registered installation credential is unavailable. Contact support.",
+                "The operating system credential store is unavailable. Unlock it and restart Business Suite.",
+                "Could not reach Control Center. Check your internet connection and try again.",
+                "The protected licensing cache is unavailable. Restart Business Suite and try again.",
+                "Control Center returned an invalid Beverage entitlement. Contact support.",
+                "Verified Developer Console enrollment required",
+                "An active Beverage entitlement is required",
+                "Complete business, owner, branch and device setup first.",
+            }
+            try:
+                body = error.response.json()
+                detail = body.get("detail")
+                if not isinstance(detail, str) and isinstance(body.get("error"), dict):
+                    detail = body["error"].get("message")
+            except (AttributeError, ValueError):
+                detail = None
+            message = detail if isinstance(detail, str) and detail in safe_details else {
+                401: "Sign in again to verify the subscription.",
+                403: "This account or device is not authorized for Beverage licensing.",
+                409: "Beverage licensing could not be completed. Contact support.",
+                429: "Too many verification requests. Wait a moment and try again.",
+            }.get(status, "Subscription verification is unavailable. Try again.")
             raise HTTPException(status if status in (400, 401, 403, 404, 409, 422, 429) else 503,
-                                "Subscription request rejected") from None
+                                message) from None
         except (httpx.HTTPError, ValueError):
             raise HTTPException(503, "Subscription authority unavailable") from None
 

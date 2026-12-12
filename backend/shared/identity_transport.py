@@ -73,7 +73,7 @@ class IdentityTransport:
             return response.json()
 
     def subscription(self, operation, session, payload=None):
-        routes = {"plans": "GET", "history": "GET", "entitlement": "GET", "quote": "POST", "evidence": "POST"}
+        routes = {"plans": "GET", "history": "GET", "entitlement": "GET", "complete-setup": "POST", "quote": "POST", "evidence": "POST"}
         if operation not in routes or not isinstance(session, str) or not 1 <= len(session) <= 128:
             raise ValueError("Invalid subscription request")
         method = routes[operation]

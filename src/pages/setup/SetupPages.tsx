@@ -459,18 +459,26 @@ function SuiteSetupSummary({ navigate, onOpenCatalog }: Pick<FinishSetupProps, '
     ['Subscription Verification', status.subscriptionVerified || subscription?.valid === true],
   ] as const : [];
 
+  const readyToContinue = Boolean(status?.organisationConfigured && status.ownerConfigured &&
+    status.activeBranchCount > 0 && status.deviceActivated && subscription?.valid);
   const verify = async (open: boolean) => {
-    if (!status?.deviceActivated || checking) return;
+    if (!status?.deviceActivated || checking || (open && !readyToContinue)) return;
     if (!username.trim() || !password) { setSubscriptionError('Enter your owner credentials.'); return; }
     setChecking(true);
-    setSubscription(undefined);
+    if (!open) setSubscription(undefined);
     setSubscriptionError('');
     try {
       if (open && onOpenCatalog) onOpenCatalog(await suiteSetup.openCatalog(username.trim(), password));
       else setSubscription(await suiteSetup.verifySubscription(username.trim(), password));
     }
-    catch (error) { setSubscriptionError(error instanceof Error ? error.message : 'Could not verify subscription.'); }
-    finally { setPassword(''); setChecking(false); }
+    catch (error) {
+      setSubscription(undefined);
+      setPassword('');
+      setSubscriptionError(error instanceof Error
+        ? error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
+        : 'Could not verify subscription.');
+    }
+    finally { setChecking(false); }
   };
 
   return <SetupPageFrame active="setup-finish" title="Review Setup" description="Check the setup information verified by Business Suite." navigate={navigate} onBack={() => navigate('setup-device')}>
@@ -482,8 +490,10 @@ function SuiteSetupSummary({ navigate, onOpenCatalog }: Pick<FinishSetupProps, '
         <TextField label="Owner Username or Email" value={username} onChange={setUsername} required disabled={checking} />
         <TextField label="Owner Password" type="password" value={password} onChange={setPassword} required disabled={checking} />
         <Button type="submit" disabled={checking}>{checking ? 'Checking…' : 'Check Subscription'}</Button>
-        {onOpenCatalog && <Button variant="secondary" disabled={checking} onClick={() => void verify(true)}>Open Stock Workspace</Button>}
-        {subscription && <p role="status">{subscription.valid ? `Verified ${subscription.planCode} subscription.` : `Subscription status: ${subscription.status}.`}</p>}
+        {onOpenCatalog && <Button variant="secondary" disabled={checking || !readyToContinue} onClick={() => void verify(true)}>Continue</Button>}
+        {subscription && <p role="status">{subscription.valid
+          ? `${subscription.status === 'TRIAL' ? 'Trial' : subscription.planCode + ' subscription'} verified${subscription.expiresAt ? ' until ' + new Date(subscription.expiresAt).toLocaleDateString() : ''}.`
+          : `Subscription status: ${subscription.status}.`}</p>}
         {subscriptionError && <p role="alert" className="form-error">{subscriptionError}</p>}
       </form>}
     </Panel>

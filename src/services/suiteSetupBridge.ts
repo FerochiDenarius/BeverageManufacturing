@@ -5,7 +5,7 @@ type AuthOperation = 'login' | 'owner-login' | 'logout' | 'introspect' | 'activa
 interface BeverageBridge {
   setup(operation: SetupOperation, payload: Record<string, unknown>, ownerSession?: string): Promise<unknown>;
   auth(operation: AuthOperation, payload: Record<string, unknown>): Promise<unknown>;
-  subscription(operation: 'entitlement', payload: Record<string, unknown>, session: string): Promise<unknown>;
+  subscription(operation: 'entitlement' | 'complete-setup', payload: Record<string, unknown>, session: string): Promise<unknown>;
   catalog(operation: string, branchId: string, payload: Record<string, unknown>, session: string): Promise<unknown>;
 }
 export type SubscriptionStatus = { valid: boolean; status: string; expiresAt: string | null; planCode: string; branchId?: string };
@@ -179,8 +179,8 @@ export class SuiteSetupBridge {
     if (!login || typeof login.token !== 'string' || !login.token) throw new Error('Owner authentication failed');
     return login.token;
   }
-  private async subscription(session: string): Promise<SubscriptionStatus> {
-    const result = await bridge().subscription('entitlement', {}, session) as SubscriptionStatus;
+  private async subscription(session: string, operation: 'entitlement' | 'complete-setup' = 'entitlement'): Promise<SubscriptionStatus> {
+    const result = await bridge().subscription(operation, {}, session) as SubscriptionStatus;
     if (!result || typeof result.valid !== 'boolean' || typeof result.status !== 'string' ||
         typeof result.planCode !== 'string' || (result.expiresAt !== null && typeof result.expiresAt !== 'string')) {
       throw new Error('Invalid subscription status');
@@ -197,23 +197,13 @@ export class SuiteSetupBridge {
     const desktop = bridge();
     const close = () => desktop.auth('logout', { token });
     try {
-      const entitlement = await this.subscription(token);
+      const entitlement = await this.subscription(token, 'complete-setup');
       if (!entitlement.valid) throw new Error('An active Beverage subscription is required.');
-      if (typeof entitlement.branchId !== 'string' || !entitlement.branchId) throw new Error('Subscription branch is unavailable.');
-      const principal = await desktop.auth('introspect', { token }) as { branch_ids?: string[] } | null;
-      const branches = (await this.listBranches() as Branch[]).filter(branch =>
-        branch.id === entitlement.branchId && principal?.branch_ids?.includes(branch.id));
-      if (!branches.length) throw new Error('Sign in on the Owner Account page before opening a branch.');
-      return { branches, close, service: (branchId) => {
-        const call = <T,>(operation: string, payload: Record<string, unknown> = {}) =>
-          desktop.catalog(operation, branchId, payload, token) as Promise<T>;
-        return {
-          getProducts: () => call('list-products'), createProduct: data => call('create-product', data),
-          getRawMaterials: () => call('list-materials'), createRawMaterial: data => call('create-material', data),
-          getInventoryMovements: () => call('list-movements'),
-          adjustInventory: async data => { await call('adjust-stock', data); },
-        };
-      } };
+      const activation = await this.activationStatus(token);
+      if (!activation.dashboardAllowed || activation.deviceScope !== 'HEADQUARTERS') {
+        throw new Error('The registered Headquarters workstation is required.');
+      }
+      return await this.openHeadquartersCatalog(token, activation.authorizedBranches);
     } catch (error) {
       await close().catch(() => undefined);
       throw error;

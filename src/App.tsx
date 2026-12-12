@@ -39,7 +39,7 @@ export function App() {
     let active = true;
     void suiteSetup.status().then(status => {
       if (!active) return;
-      const firstRoute = status.setupComplete && status.ownerConfigured ? 'branch-login' : status.organisationConfigured ? 'setup-owner' : 'setup-profile';
+      const firstRoute = status.setupComplete && status.ownerConfigured ? 'branch-login' : status.deviceActivated ? 'setup-finish' : status.organisationConfigured ? 'setup-owner' : 'setup-profile';
       window.location.hash = `#${routePaths[firstRoute]}`;
       setRoute(firstRoute);
     }).catch(() => {
