@@ -520,3 +520,14 @@ tbody tr:hover { background: #f9fbfe; }
   .user-chip { display: none; }
   .report-bars > div { grid-template-columns: 30px 1fr 75px; gap: 6px; }
 }
+
+/* Activation credentials need their own readable, full-width control. */
+.enrollment-token-row { display: flex; align-items: stretch; gap: 10px; width: 100%; margin: 10px 0 12px; }
+.enrollment-token-row input { flex: 1 1 0; min-width: 0; width: 100%; min-height: 46px; padding: 12px 14px; border: 1px solid #a8b7ca; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 14px; }
+.enrollment-token-row input:focus { outline: 2px solid var(--brand-color, #176b58); outline-offset: 2px; }
+.enrollment-token-row button { flex: 0 0 46px; min-height: 46px; justify-content: center; }
+.device-activation-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.device-activation-actions > button { flex: 1 1 170px; min-height: 44px; }
+.device-details > div { font-size: 13px; padding: 12px 2px; }
+.device-details dd { overflow-wrap: anywhere; text-align: right; }
+.device-registration-state { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 18px; font-size: 13px; }
