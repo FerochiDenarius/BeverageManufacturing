@@ -6,6 +6,7 @@ import type { AppRoute, ToastMessage } from '../../domain/navigation';
 import type { CatalogSession } from '../../services/suiteSetupBridge';
 import { InventoryPage, ProductsPage, RawMaterialsPage } from './CatalogPages';
 
+import { HeadquartersOverview } from './HeadquartersOverview';
 import { StaffAccessPage } from './StaffAccessPage';
 
 const pages: AppRoute[] = ['dashboard', 'products', 'raw-materials', 'inventory', 'staff'];
@@ -42,6 +43,7 @@ export function CatalogWorkspace({ session, notify, onSignOut, theme, onThemeCha
   return <AppShell route={page} theme={theme} onThemeChange={onThemeChange} live={{ branches: session.branches, branch, onBranchChange: id => { setCounts(undefined); setError(''); setBranch(id); }, onNavigate: setPage, onSignOut, availableRoutes: pages }}>
     <div key={branch}>
       {page === 'dashboard' ? <section>
+        {session.headquarters && <HeadquartersOverview session={session} onBranch={id=>{setCounts(undefined);setError('');setBranch(id);}}/>}
         <PageTitle title="Dashboard" description={`Business overview · ${session.branches.find(item => item.id === branch)?.name ?? 'Authorized branch'}`} action={<Button variant="secondary" onClick={() => setAttempt(value => value + 1)}><RefreshCw size={16}/> Refresh</Button>} />
         <div className="stats-grid dashboard-stats">
           <StatCard label="Today’s Sales" value="—" note="Sales service not connected" icon={<BadgeDollarSign size={20}/>} tone="blue"/>
