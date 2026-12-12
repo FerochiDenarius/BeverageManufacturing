@@ -22,7 +22,7 @@ export function FactoryBranchPage({ navigate, notify }: PageProps) {
   const add = async (event: FormEvent) => {
     event.preventDefault();
     if (saving) return;
-    if (!name.trim() || !location.trim() || !code.trim() || !manager.trim()) { setError('Enter a factory or branch name, location and code.'); return; }
+    if (!name.trim() || !location.trim() || !code.trim() || !manager.trim()) { setError('Enter a factory or branch name, location, code and manager.'); return; }
     if (items.some((item) => item.code.toLowerCase() === code.trim().toLowerCase())) { setError('That branch code is already in use.'); return; }
     setSaving(true);
     try {
@@ -155,7 +155,7 @@ function BeverageLoginCard({owner,username,password,setUsername,setPassword,show
         <p>{owner?'Sign in to manage your manufacturing business.':'Sign in to access your assigned branch.'}</p>
         <form onSubmit={login}>
           <label>Username or Email<input autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)} required disabled={busy}/></label>
-          <label>Password<span className="beverage-password"><Shield size={17}/><input type={showPassword?'text':'password'} autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required disabled={busy}/><button type="button" aria-label={showPassword?'Hide password':'Show password'} onClick={togglePassword}>{showPassword?<EyeOff size={17}/>:<Eye size={17}/>}</button></span></label>
+          <label>Password<span className="beverage-password"><Shield size={17}/><input type={showPassword?'text':'password'} autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required disabled={busy}/><button type="button" aria-label={showPassword?'Hide password':'Show password'} disabled={busy} onClick={togglePassword}>{showPassword?<EyeOff size={17}/>:<Eye size={17}/>}</button></span></label>
           {error&&<p role="alert" className="form-error">{error}</p>}
           <Button type="submit" disabled={busy||!username.trim()||!password}>{busy?'Signing in…':'Sign in to Beverage Manufacturing'}</Button>
         </form>
@@ -218,7 +218,7 @@ export function BranchLoginPage({ navigate, notify, onOpenCatalog }: PageProps &
         await openBranch(result.token, result.branchId || '', result.branchName || 'Assigned Branch');
       }
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Branch login failed.'); }
-    finally { setBusy(false); }
+    finally { setPassword(''); setBusy(false); }
   };
 
   const activate = async () => {
@@ -245,7 +245,7 @@ export function BranchLoginPage({ navigate, notify, onOpenCatalog }: PageProps &
   const cancel = async () => {
     if (session?.token) await suiteSetup.logoutIndustry(session.token).catch(() => undefined);
     setSession(undefined); setActivation(undefined); setPassword(''); setEnrollmentToken('');
-    navigate('setup-owner');
+    navigate('branch-login');
   };
 
   if (!session || !activation) return <BeverageLoginCard owner={false} username={username} password={password} setUsername={setUsername} setPassword={setPassword} showPassword={showPassword} togglePassword={()=>setShowPassword(v=>!v)} busy={busy} error={error} login={login} switchMode={()=>navigate('owner-login')}/>;
