@@ -11,6 +11,7 @@ interface BeverageBridge {
 export type SubscriptionStatus = { valid: boolean; status: string; expiresAt: string | null; planCode: string; branchId?: string };
 export type SuiteStaff = { id: string; fullName: string; username: string; role: string; branchName: string };
 export interface CatalogSession {
+  headquarters?: boolean;
   branches: Branch[];
   close(): Promise<unknown>;
   service(branchId: string): {
@@ -147,7 +148,7 @@ export class SuiteSetupBridge {
       }
       if (!entitled.length) throw new Error('An active Beverage subscription is required for an authorized company branch.');
       return {
-        branches: entitled, close,
+        branches: entitled, close, headquarters: true,
         service: selectedBranch => {
           if (!entitled.some(branch => branch.id === selectedBranch)) throw new Error('This branch is outside the active Headquarters entitlement scope.');
           const call = <T,>(operation: string, payload: Record<string, unknown> = {}) =>
