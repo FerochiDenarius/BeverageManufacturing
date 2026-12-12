@@ -18,7 +18,7 @@ export function CatalogWorkspace({ session, notify, onSignOut, theme, onThemeCha
   const [page, setPage] = useState<AppRoute>('dashboard');
   const [branch, setBranch] = useState(session.branches[0].id);
   const service = useMemo(() => session.service(branch), [session, branch]);
-  const [counts, setCounts] = useState<{ products: number; materials: number; movements: number; alerts: { id: string; name: string; stock: number; unit: string }[] }>();
+  const [counts, setCounts] = useState<{ products: number; materials: number; movements: number; stockStatus: { label: string; count: number }[]; alerts: { id: string; name: string; stock: number; unit: string }[] }>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -26,7 +26,12 @@ export function CatalogWorkspace({ session, notify, onSignOut, theme, onThemeCha
     let active = true;
     setCounts(undefined); setError('');
     Promise.all([service.getProducts(), service.getRawMaterials(), service.getInventoryMovements()]).then(([products, materials, movements]) => {
-      if (active) setCounts({ products: products.length, materials: materials.length, movements: movements.length, alerts: [...products.filter(item => item.status === 'Low Stock' || item.status === 'Out of Stock' || item.stock <= 0), ...materials.filter(item => item.stock <= item.reorderLevel || item.status === 'Low Stock' || item.status === 'Out of Stock')].map((item, index) => ({ id: `${index}-${item.id}`, name: item.name, stock: item.stock, unit: item.unit })) });
+      const productAlert = (item: typeof products[number]) => item.stock <= 0 || item.status === 'Low Stock' || item.status === 'Out of Stock';
+      const materialAlert = (item: typeof materials[number]) => item.stock <= item.reorderLevel || item.status === 'Low Stock' || item.status === 'Out of Stock';
+      const out = [...products, ...materials].filter(item => item.stock <= 0 || item.status === 'Out of Stock').length;
+      const alertCount = products.filter(productAlert).length + materials.filter(materialAlert).length;
+      const stockStatus = [{label:'Healthy stock', count: products.length + materials.length - alertCount}, {label:'Low stock', count: alertCount - out}, {label:'Out of stock', count: out}];
+      if (active) setCounts({ stockStatus, products: products.length, materials: materials.length, movements: movements.length, alerts: [...products.filter(item => item.status === 'Low Stock' || item.status === 'Out of Stock' || item.stock <= 0), ...materials.filter(item => item.stock <= item.reorderLevel || item.status === 'Low Stock' || item.status === 'Out of Stock')].map((item, index) => ({ id: `${index}-${item.id}`, name: item.name, stock: item.stock, unit: item.unit })) });
     }).catch(() => { if (active) setError('Could not load branch records.'); });
     return () => { active = false; };
   }, [service, page, attempt]);
@@ -55,6 +60,11 @@ export function CatalogWorkspace({ session, notify, onSignOut, theme, onThemeCha
             {counts && !error ? <DataTable headers={['Item', 'Stock', 'Unit']} emptyText="No stock alerts.">{counts.alerts.map(item => <tr key={item.id}><td>{item.name}</td><td>{item.stock}</td><td>{item.unit}</td></tr>)}</DataTable> : <p>Stock alerts unavailable.</p>}
           </Panel>
         </div>
+        <Panel title="Inventory Status" description="Number of product and material types by stock status in the selected branch." action={<Button variant="quiet" onClick={() => setPage('inventory')}>View Inventory</Button>}>
+          {counts && !error ? counts.products + counts.materials === 0 ? <EmptyState title="No inventory records" detail="Add products or raw materials to see stock status."/> : <div role="img" aria-label={counts.stockStatus.map(item => item.label + ': ' + item.count).join(', ')} style={{display:'grid',gap:12,padding:'12px 0'}}>
+            {counts.stockStatus.map(item => <div key={item.label}><div style={{display:'flex',justifyContent:'space-between',marginBottom:4}}><span>{item.label}</span><strong>{item.count}</strong></div><div style={{height:12,background:'rgba(128,128,128,0.18)',borderRadius:6,overflow:'hidden'}}><div style={{height:'100%',width:`${100 * item.count / (counts.products + counts.materials)}%`,background:item.label === 'Healthy stock' ? '#16a34a' : item.label === 'Low stock' ? '#d97706' : '#dc2626',borderRadius:6}}/></div></div>)}
+          </div> : <p>Inventory status unavailable.</p>}
+        </Panel>
         <div className="dashboard-grid lower-grid">
           <Panel title="Recent Production Batches"><EmptyState title="Data unavailable" detail="Production service is not connected yet."/></Panel>
           <Panel title="Recent Transactions"><EmptyState title="Data unavailable" detail="Payment service is not connected yet."/></Panel>
