@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { StatCard, PageTitle, Panel, Button, DataTable, EmptyState, ErrorState, LoadingState } from '../../components/ui';
+import { PageTitle, Panel, Button, EmptyState, ErrorState, LoadingState } from '../../components/ui';
 import { AppShell, type Theme } from '../../components/AppShell';
-import { Package, Archive, Boxes, Building2, Factory, BadgeDollarSign, FlaskConical, RefreshCw } from 'lucide-react';
 import type { AppRoute, ToastMessage } from '../../domain/navigation';
 import type { CatalogSession } from '../../services/suiteSetupBridge';
 import { InventoryPage, ProductsPage, RawMaterialsPage, ProductionPage, QualityPage } from './CatalogPages';
 
 import { SalesPage, CashierPage, DistributionPage } from './SalesPages';
-import { EntityPage, FinancePage, ReportsPage, SettingsPage } from './AdminPages';
+import { EntityPage } from './AdminPages';
 import type { DrinksIndustryService } from '../../services/industryService';
+import { DashboardPage } from './DashboardPage';
 import { HeadquartersOverview } from './HeadquartersOverview';
 import { StaffAccessPage } from './StaffAccessPage';
 
@@ -80,12 +80,12 @@ export function CatalogWorkspace({ session, notify, onSignOut, theme, onThemeCha
       createInvoice: unavailable, recordPayment: unavailable, createDeliveryOrder: unavailable,
       updateDeliveryStatus: unavailable, createCustomer: unavailable, createSupplier: unavailable,
       createExpense: unavailable, createPurchase: unavailable, createStaffMember: unavailable,
-      getDashboard: unavailable, getFinanceSummary: unavailable, getSettings: unavailable,
+      getDashboard: async () => ({today:{sales:0,production:0,payments:0,expenses:0},stockAlerts:counts?.alerts.length ?? 0,qualityPassRate:0,activeBatches:0,recentBatches:[],recentTransactions:[],dailySales:[]}), getFinanceSummary: unavailable, getSettings: unavailable,
       saveSettings: unavailable, getBusinessProfile: unavailable, saveBusinessProfile: unavailable,
       getBranches: async () => session.branches, saveBranches: unavailable,
       getSetupDraft: unavailable, saveSetupDraft: unavailable,
     } satisfies DrinksIndustryService;
-  }, [service, session]);
+  }, [service, session, counts]);
   const layoutProps = {service:layoutService, notify, navigate:setPage};
   const layoutPage = page === 'production' ? <ProductionPage {...layoutProps}/> :
     page === 'quality' ? <QualityPage {...layoutProps}/> :
@@ -97,36 +97,14 @@ export function CatalogWorkspace({ session, notify, onSignOut, theme, onThemeCha
   return <AppShell organizationName={organizationName} route={page} theme={theme} onThemeChange={onThemeChange} live={{ branches: session.branches, branch, onBranchChange: id => { setCounts(undefined); setError(''); setBranch(id); }, onNavigate: setPage, onSignOut, availableRoutes: pages }}>
     <div key={branch}>
       {page === 'dashboard' ? <section>
-        {session.headquarters && <HeadquartersOverview session={session} onBranch={id=>{setCounts(undefined);setError('');setBranch(id);}}/>}
-        <PageTitle title="Dashboard" description={`Business overview · ${session.branches.find(item => item.id === branch)?.name ?? 'Authorized branch'}`} action={<Button variant="secondary" onClick={() => setAttempt(value => value + 1)}><RefreshCw size={16}/> Refresh</Button>} />
-        <div className="stats-grid dashboard-stats">
-          <StatCard label="Today’s Sales" value="—" note="Sales service not connected" icon={<BadgeDollarSign size={20}/>} tone="blue"/>
-          <StatCard label="Production Today" value="—" note="Production service not connected" icon={<Factory size={20}/>} tone="green"/>
-          <StatCard label="Stock Alerts" value={counts && !error ? String(counts.alerts.length) : '—'} note="Products and raw materials" icon={<Boxes size={20}/>} tone="purple"/>
-          <StatCard label="Quality Pass Rate" value="—" note="Quality service not connected" icon={<FlaskConical size={20}/>} tone="orange"/>
-        </div>
-        {error ? <ErrorState message={error} onRetry={() => setAttempt(value => value + 1)}/> : !counts ? <LoadingState label="Loading branch records…"/> :
-          <div className="stats-grid dashboard-stats">
-            <StatCard label="Products" value={String(counts.products)} icon={<Package size={20}/>} tone="blue"/>
-            <StatCard label="Raw Materials" value={String(counts.materials)} icon={<Archive size={20}/>} tone="green"/>
-            <StatCard label="Stock Movements" value={String(counts.movements)} icon={<Boxes size={20}/>} tone="purple"/>
-            <StatCard label="Authorized Branches" value={String(session.branches.length)} icon={<Building2 size={20}/>} tone="blue"/>
-          </div>}
-        <div className="dashboard-grid">
-          <Panel title="Production vs Sales"><EmptyState title="Data unavailable" detail="Production and sales services are not connected yet."/></Panel>
-          <Panel title="Stock Alerts" action={<Button variant="quiet" onClick={() => setPage('inventory')}>View Inventory</Button>}>
-            {counts && !error ? <DataTable headers={['Item', 'Stock', 'Unit']} emptyText="No stock alerts.">{counts.alerts.map(item => <tr key={item.id}><td>{item.name}</td><td>{item.stock}</td><td>{item.unit}</td></tr>)}</DataTable> : <p>Stock alerts unavailable.</p>}
-          </Panel>
-        </div>
+        
+        {error ? <ErrorState message={error} onRetry={() => setAttempt(value => value + 1)}/> : !counts ? <LoadingState label="Loading branch records…"/> : <DashboardPage {...layoutProps} live={{alerts:counts.alerts,productCount:counts.products}}/>}
         <Panel title="Inventory Status" description="Number of product and material types by stock status in the selected branch." action={<Button variant="quiet" onClick={() => setPage('inventory')}>View Inventory</Button>}>
           {counts && !error ? counts.products + counts.materials === 0 ? <EmptyState title="No inventory records" detail="Add products or raw materials to see stock status."/> : <div role="img" aria-label={counts.stockStatus.map(item => item.label + ': ' + item.count).join(', ')} style={{display:'grid',gap:12,padding:'12px 0'}}>
             {counts.stockStatus.map(item => <div key={item.label}><div style={{display:'flex',justifyContent:'space-between',marginBottom:4}}><span>{item.label}</span><strong>{item.count}</strong></div><div style={{height:12,background:'rgba(128,128,128,0.18)',borderRadius:6,overflow:'hidden'}}><div style={{height:'100%',width:`${100 * item.count / (counts.products + counts.materials)}%`,background:item.label === 'Healthy stock' ? '#16a34a' : item.label === 'Low stock' ? '#d97706' : '#dc2626',borderRadius:6}}/></div></div>)}
           </div> : <p>Inventory status unavailable.</p>}
         </Panel>
-        <div className="dashboard-grid lower-grid">
-          <Panel title="Recent Production Batches"><EmptyState title="Data unavailable" detail="Production service is not connected yet."/></Panel>
-          <Panel title="Recent Transactions"><EmptyState title="Data unavailable" detail="Payment service is not connected yet."/></Panel>
-        </div>
+        {session.headquarters && <HeadquartersOverview session={session} onBranch={id=>{setCounts(undefined);setError('');setBranch(id);}}/>}
       </section> : page === 'products' ? <ProductsPage {...props} /> : page === 'raw-materials'
         ? <RawMaterialsPage {...props} /> : page === 'staff' ? <StaffAccessPage branches={session.branches}/> : page === 'inventory' ? <InventoryPage {...props} /> : layoutPage ? <><Panel title="Interface preview — backend pending" description="This layout is available for inspection. Empty tables do not represent database totals. No records can be saved through this module yet."/><fieldset disabled style={{border:0,padding:0,margin:0,minWidth:0}}>{layoutPage}</fieldset></> : <PendingPage route={page} />}
     </div>
