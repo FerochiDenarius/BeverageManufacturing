@@ -549,3 +549,21 @@ tbody tr:hover { background: #f9fbfe; }
 .operations-shell .table-wrap :is(td,th) { font-size:12px; }
 .operations-shell .field :is(input,select) { font-size:13px; }
 .operations-shell .button:disabled { cursor:not-allowed; opacity:.6; }
+
+/* Shared dashboard hierarchy and workspace accent. */
+.operations-shell .stat-card { min-height:112px; padding:16px; }
+.operations-shell .stat-label { font-size:12px; font-weight:600; }
+.operations-shell .stat-card strong { font-size:24px; overflow-wrap:anywhere; }
+.operations-shell .stat-card small { font-size:11px; line-height:1.45; }
+.operations-shell .compact-stats .stat-card { min-height:96px; }
+.operations-shell .compact-stats .stat-card strong { font-size:21px; }
+.operations-shell .panel-header h2 { font-size:15px; }
+.operations-shell .panel-header p { font-size:12px; line-height:1.5; }
+.operations-shell .button { font-size:12px; min-height:36px; }
+.operations-shell .brand-mark { background:var(--brand-color); color:white; }
+.operations-shell input[type=checkbox], .operations-shell input[type=radio] { accent-color:var(--brand-color); }
+.operations-shell .dashboard-grid > .panel { min-width:0; }
+.operations-shell .stats-grid > * { min-width:0; }
+@media (max-width:1100px) { .operations-shell .stats-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:700px) { .operations-shell .dashboard-grid { grid-template-columns:minmax(0,1fr); } .operations-shell .topbar-actions { flex-wrap:wrap; } }
+@media (max-width:420px) { .operations-shell .stats-grid { grid-template-columns:minmax(0,1fr); } }
