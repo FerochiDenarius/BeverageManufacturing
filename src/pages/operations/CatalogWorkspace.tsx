@@ -4,8 +4,11 @@ import { AppShell, type Theme } from '../../components/AppShell';
 import { Package, Archive, Boxes, Building2, Factory, BadgeDollarSign, FlaskConical, RefreshCw } from 'lucide-react';
 import type { AppRoute, ToastMessage } from '../../domain/navigation';
 import type { CatalogSession } from '../../services/suiteSetupBridge';
-import { InventoryPage, ProductsPage, RawMaterialsPage } from './CatalogPages';
+import { InventoryPage, ProductsPage, RawMaterialsPage, ProductionPage, QualityPage } from './CatalogPages';
 
+import { SalesPage, CashierPage, DistributionPage } from './SalesPages';
+import { EntityPage, FinancePage, ReportsPage, SettingsPage } from './AdminPages';
+import type { DrinksIndustryService } from '../../services/industryService';
 import { HeadquartersOverview } from './HeadquartersOverview';
 import { StaffAccessPage } from './StaffAccessPage';
 
@@ -63,6 +66,33 @@ export function CatalogWorkspace({ session, notify, onSignOut, theme, onThemeCha
     return () => { active = false; };
   }, [service, page, attempt]);
   const props = { service, notify, live: true };
+  // Layout-only adapter: never import preview fixtures or persist unsupported writes.
+  const layoutService = useMemo(() => {
+    const unavailable = async () => { throw new Error('This operation is not connected to the backend yet.'); };
+    const empty = async () => [];
+    return {
+      ...service,
+      getProductionBatches: empty, getQualityChecks: empty, getInvoices: empty,
+      getPayments: empty, getDeliveryOrders: empty, getCustomers: empty,
+      getSuppliers: empty, getExpenses: empty, getPurchases: empty,
+      getMaterialConsumptions: empty, getStaff: empty,
+      createProductionBatch: unavailable, createQualityCheck: unavailable,
+      createInvoice: unavailable, recordPayment: unavailable, createDeliveryOrder: unavailable,
+      updateDeliveryStatus: unavailable, createCustomer: unavailable, createSupplier: unavailable,
+      createExpense: unavailable, createPurchase: unavailable, createStaffMember: unavailable,
+      getDashboard: unavailable, getFinanceSummary: unavailable, getSettings: unavailable,
+      saveSettings: unavailable, getBusinessProfile: unavailable, saveBusinessProfile: unavailable,
+      getBranches: async () => session.branches, saveBranches: unavailable,
+      getSetupDraft: unavailable, saveSetupDraft: unavailable,
+    } satisfies DrinksIndustryService;
+  }, [service, session]);
+  const layoutProps = {service:layoutService, notify, navigate:setPage};
+  const layoutPage = page === 'production' ? <ProductionPage {...layoutProps}/> :
+    page === 'quality' ? <QualityPage {...layoutProps}/> :
+    page === 'sales' ? <SalesPage {...layoutProps}/> :
+    page === 'cashier' ? <CashierPage {...layoutProps}/> :
+    page === 'distribution' ? <DistributionPage {...layoutProps}/> :
+    page === 'purchasing' || page === 'customers' || page === 'suppliers' || page === 'expenses' ? <EntityPage {...layoutProps} kind={page}/> : null;
 
   return <AppShell organizationName={organizationName} route={page} theme={theme} onThemeChange={onThemeChange} live={{ branches: session.branches, branch, onBranchChange: id => { setCounts(undefined); setError(''); setBranch(id); }, onNavigate: setPage, onSignOut, availableRoutes: pages }}>
     <div key={branch}>
@@ -98,7 +128,7 @@ export function CatalogWorkspace({ session, notify, onSignOut, theme, onThemeCha
           <Panel title="Recent Transactions"><EmptyState title="Data unavailable" detail="Payment service is not connected yet."/></Panel>
         </div>
       </section> : page === 'products' ? <ProductsPage {...props} /> : page === 'raw-materials'
-        ? <RawMaterialsPage {...props} /> : page === 'staff' ? <StaffAccessPage branches={session.branches}/> : page === 'inventory' ? <InventoryPage {...props} /> : <PendingPage route={page} />}
+        ? <RawMaterialsPage {...props} /> : page === 'staff' ? <StaffAccessPage branches={session.branches}/> : page === 'inventory' ? <InventoryPage {...props} /> : layoutPage ? <><Panel title="Interface preview — backend pending" description="This layout is available for inspection. Empty tables do not represent database totals. No records can be saved through this module yet."/><fieldset disabled style={{border:0,padding:0,margin:0,minWidth:0}}>{layoutPage}</fieldset></> : <PendingPage route={page} />}
     </div>
   </AppShell>;
 }
