@@ -40,33 +40,33 @@ const titles: Record<AppRoute, string> = {
   staff: 'Staff Management', reports: 'Reports', settings: 'Settings',
 };
 
-export function AppShell({ route, theme, onThemeChange, children }: { route: AppRoute; theme: Theme; onThemeChange: (theme: Theme) => void; children: ReactNode }) {
+export function AppShell({ route, theme, onThemeChange, children, live }: { route: AppRoute; theme: Theme; onThemeChange: (theme: Theme) => void; children: ReactNode; live?: { branches: { id: string; name: string }[]; branch: string; onBranchChange: (id: string) => void; onNavigate: (route: AppRoute) => void; onSignOut: () => void; availableRoutes: AppRoute[] } }) {
   const [branch, setBranch] = useState('Oyarifa Plant');
   return <div className="operations-shell">
     <aside className="operations-sidebar">
-      <a className="operations-brand" href={`#${routePaths.dashboard}`}>
+      <a className="operations-brand" href={`#${routePaths.dashboard}`} onClick={live ? event => { event.preventDefault(); live.onNavigate('dashboard'); } : undefined}>
         <span className="brand-mark"><Beaker size={23} /></span>
         <span>Drinks &amp; Water<small>Manufacturing</small></span>
       </a>
       <nav className="operations-nav" aria-label="Main navigation">
-        {navigation.map(({ label, route: target, icon: Icon }, index) => <a key={target} href={`#${routePaths[target]}`} className={`nav-link${route === target ? ' active' : ''}${index === 1 || index === 6 || index === 10 || index === 14 ? ' nav-break' : ''}`} aria-current={route === target ? 'page' : undefined}>
+        {navigation.map(({ label, route: target, icon: Icon }, index) => <a key={target} href={live && !live.availableRoutes.includes(target) ? undefined : `#${routePaths[target]}`} aria-disabled={live && !live.availableRoutes.includes(target) ? true : undefined} onClick={live ? event => { event.preventDefault(); if (live.availableRoutes.includes(target)) live.onNavigate(target); } : undefined} title={live && !live.availableRoutes.includes(target) ? 'Backend integration pending' : undefined} className={`nav-link${route === target ? ' active' : ''}${index === 1 || index === 6 || index === 10 || index === 14 ? ' nav-break' : ''}`} aria-current={route === target ? 'page' : undefined}>
           <Icon size={17} strokeWidth={1.9} /><span>{label}</span>
         </a>)}
       </nav>
-      <div className="sidebar-preview"><span className="preview-dot" /> Preview data · local only</div>
+      <div className="sidebar-preview"><span className="preview-dot" /> {live ? 'Authenticated workspace' : 'Preview data · local only'}</div>
     </aside>
 
     <div className="operations-main">
       <header className="operations-topbar">
         <div className="topbar-title"><span className="topbar-menu"><PackageSearch size={20} /></span><h1>{titles[route]}</h1></div>
         <div className="topbar-actions">
-          <label className="branch-picker"><span>Branch</span><select value={branch} onChange={(event) => setBranch(event.target.value)}><option>Oyarifa Plant</option><option>Dodowa Depot</option><option>All Branches</option></select></label>
+          <label className="branch-picker"><span>Branch</span><select value={live?.branch ?? branch} onChange={(event) => live ? live.onBranchChange(event.target.value) : setBranch(event.target.value)}>{live ? live.branches.map(item => <option key={item.id} value={item.id}>{item.name}</option>) : <><option>Oyarifa Plant</option><option>Dodowa Depot</option><option>All Branches</option></>}</select></label>
           <button className="icon-button theme-toggle" type="button" aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`} onClick={() => onThemeChange(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}</button>
-          <div className="user-chip"><span className="user-avatar">BK</span><span><strong>Bright Kofi</strong><small>Owner preview</small></span></div>
+          {live ? <button type="button" className="icon-button" onClick={live.onSignOut}>Sign Out</button> : <div className="user-chip"><span className="user-avatar">BK</span><span><strong>Bright Kofi</strong><small>Owner preview</small></span></div>}
         </div>
       </header>
       <main className="operations-content">{children}</main>
-      <footer className="operations-footer">{industryIdentity.displayName} <span>·</span> Frontend preview</footer>
+      <footer className="operations-footer">{industryIdentity.displayName} <span>·</span> {live ? 'Live workspace' : 'Frontend preview'}</footer>
     </div>
   </div>;
 }
