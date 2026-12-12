@@ -39,7 +39,7 @@ export function App() {
     let active = true;
     void suiteSetup.status().then(status => {
       if (!active) return;
-      const firstRoute = status.setupComplete && status.ownerConfigured ? 'branch-login' : status.deviceActivated ? 'setup-finish' : status.organisationConfigured ? 'setup-owner' : 'setup-profile';
+      const firstRoute = status.deviceScope === 'BRANCH' ? 'branch-login' : status.deviceActivated && status.ownerConfigured ? 'setup-finish' : status.organisationConfigured ? 'setup-owner' : 'setup-profile';
       window.location.hash = `#${routePaths[firstRoute]}`;
       setRoute(firstRoute);
     }).catch(() => {
@@ -67,8 +67,12 @@ export function App() {
     <CatalogWorkspace session={catalog} notify={notify} onSignOut={() => {
       setCatalog(undefined);
       suiteSetup.clearSession();
-      navigate('branch-login');
-      void catalog.close().catch(() => undefined);
+      setStarting(true);
+      void catalog.close().catch(() => undefined).then(() => suiteSetup.status()).then(status => {
+        navigate(status.deviceScope === 'BRANCH' ? 'branch-login' : 'setup-finish');
+      }).catch(() => {
+        navigate('setup-finish');
+      }).finally(() => setStarting(false));
     }} />
     {toast && <Toast {...toast} onClose={() => setToast(undefined)} />}
   </div>;
