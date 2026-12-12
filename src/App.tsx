@@ -63,8 +63,8 @@ export function App() {
     setStarting(true);
     setStartupAttempt(attempt => attempt + 1);
   }}>Retry</button></main>;
-  if (catalog) return <div className="app-root">
-    <CatalogWorkspace session={catalog} notify={notify} onSignOut={() => {
+  if (catalog) return <div className="app-root operations-root" style={{ '--brand-color': brandColor } as CSSProperties}>
+    <CatalogWorkspace session={catalog} notify={notify} theme={theme} onThemeChange={setTheme} onSignOut={() => {
       setCatalog(undefined);
       suiteSetup.clearSession();
       setStarting(true);
