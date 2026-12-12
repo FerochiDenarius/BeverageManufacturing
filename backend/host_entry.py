@@ -26,7 +26,7 @@ SERVICES = ("business", "production", "quality", "inventory", "sales",
 class LoginPayload(BaseModel):
     username: str = Field(min_length=1, max_length=320)
     password: str = Field(min_length=1, max_length=1024)
-    branchId: str = Field(min_length=1, max_length=36)
+    branchId: str = Field(default='', max_length=36)
 
 class OwnerLoginPayload(BaseModel):
     username: str = Field(min_length=1, max_length=320)
@@ -34,6 +34,9 @@ class OwnerLoginPayload(BaseModel):
 
 class SessionPayload(BaseModel):
     token: str = Field(min_length=1, max_length=128)
+
+class DeviceActivationPayload(SessionPayload):
+    enrollmentToken: str = Field(default='', max_length=4096)
 
 class CatalogRequest(BaseModel):
     branchId: str = Field(min_length=1, max_length=36)
@@ -59,7 +62,7 @@ def host_app(workspace_id, port, token, ready, authority=None, router=None):
             return operation()
         except httpx.HTTPStatusError as error:
             status = error.response.status_code
-            raise HTTPException(status if status in (401, 403, 429) else 503,
+            raise HTTPException(status if status in (400, 401, 403, 409, 422, 429) else 503,
                                 "Authentication request rejected") from None
         except (httpx.HTTPError, ValueError):
             raise HTTPException(503, "Identity authority unavailable") from None
@@ -88,12 +91,20 @@ def host_app(workspace_id, port, token, ready, authority=None, router=None):
             return result
         return forward(request, operation)
 
+    @app.post("/internal/auth/activation-status")
+    def activation_status(payload: SessionPayload, request: Request):
+        return forward(request, lambda: authority.activation_status(payload.token))
+
+    @app.post("/internal/auth/activate-device")
+    def activate_device(payload: DeviceActivationPayload, request: Request):
+        return forward(request, lambda: authority.activate_device(payload.token, payload.enrollmentToken))
+
     @app.post("/internal/setup/{operation}")
     def setup(operation: str, payload: dict, request: Request):
         require_service_token(request, token)
         if authority is None or not ready():
             raise HTTPException(503, "Setup authority unavailable")
-        if operation not in {"status", "company", "owner", "owner-security", "owner-login", "create-branch", "list-branches",
+        if operation not in {"status", "company", "owner", "owner-security", "owner-login", "owner-logout", "create-branch", "list-branches",
                              "roles", "device", "list-staff", "create-staff"}:
             raise HTTPException(404, "Unknown setup operation")
         try:
@@ -136,7 +147,7 @@ def host_app(workspace_id, port, token, ready, authority=None, router=None):
         if not 1 <= len(session) <= 128:
             raise HTTPException(401, "Beverage session required")
         try:
-            scope = authority.operation_session(session)
+            scope = authority.operation_session(session, query.branchId)
             if not isinstance(scope, dict):
                 raise ValueError("Invalid catalog authority response")
         except httpx.HTTPStatusError as error:

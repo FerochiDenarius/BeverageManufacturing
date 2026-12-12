@@ -4,7 +4,7 @@ import { Toast } from './components/ui';
 import { routeFromHash, routePaths, type AppRoute, type ToastMessage } from './domain/navigation';
 import { MockIndustryService } from './services/mockIndustryService';
 import { BusinessProfilePage } from './pages/BusinessProfilePage';
-import { DeviceActivationPage, FactoryBranchPage, FinishSetupPage, OwnerSetupPage, RolesSetupPage } from './pages/setup/SetupPages';
+import { BranchLoginPage, DeviceActivationPage, FactoryBranchPage, FinishSetupPage, OwnerSetupPage, RolesSetupPage } from './pages/setup/SetupPages';
 import { DashboardPage } from './pages/operations/DashboardPage';
 import { InventoryPage, ProductsPage, ProductionPage, QualityPage, RawMaterialsPage } from './pages/operations/CatalogPages';
 import { CashierPage, DistributionPage, SalesPage } from './pages/operations/SalesPages';
@@ -70,6 +70,10 @@ export function App() {
       navigate('setup-owner');
       void catalog.close().catch(() => undefined);
     }} />
+    {toast && <Toast {...toast} onClose={() => setToast(undefined)} />}
+  </div>;
+  if (route === 'branch-login') return <div className="app-root" style={{ '--brand-color': brandColor } as CSSProperties}>
+    <BranchLoginPage {...props} onOpenCatalog={setCatalog} />
     {toast && <Toast {...toast} onClose={() => setToast(undefined)} />}
   </div>;
   const isSetup = route.startsWith('setup-');

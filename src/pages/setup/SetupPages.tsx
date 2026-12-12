@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { CheckCircle2, CircleHelp, Factory, Laptop, Plus, Shield, UserRound, Users } from 'lucide-react';
+import { CheckCircle2, CircleHelp, Eye, EyeOff, Factory, Laptop, Plus, Shield, ShieldCheck, UserRound, Users } from 'lucide-react';
 import type { PageProps } from '../../domain/navigation';
 import type { Branch, SetupDraft } from '../../domain/models';
 import { packagingUnits, productionLines } from '../../data/mockData';
@@ -124,9 +124,143 @@ export function OwnerSetupPage({ service, navigate, notify }: PageProps) {
       <div className="setup-aside-stack">
         <Panel title="Profile Photo" description="Photo upload is not connected in this preview."><div className="profile-placeholder"><UserRound size={52} /></div><Button variant="secondary" disabled>Upload Photo</Button><p className="muted-caption">PNG or JPG · up to 2 MB</p></Panel>
         <Panel title="Account Security"><div className="setting-row"><Shield size={17} /><span>Business Suite verifies owner credentials.</span></div><div className="setting-row"><CircleHelp size={17} /><span>Keep the recovery codes issued during account creation.</span></div></Panel>
+        {status?.ownerConfigured && <Button variant="secondary" onClick={() => navigate('branch-login')}>Branch Manager / Employee Login</Button>}
         {draft.ownerName && <p className="muted-caption">Current draft: {draft.ownerName}</p>}
       </div>
     </form>
+  </SetupPageFrame>;
+}
+
+type BranchLoginSession = {
+  token: string;
+  branchId?: string;
+  branchName?: string;
+  deviceScope?: string;
+  authorizedBranches?: Branch[];
+  role?: string;
+  activationRequired: boolean;
+};
+
+export function BranchLoginPage({ navigate, notify, onOpenCatalog }: PageProps & {
+  onOpenCatalog: (session: CatalogSession) => void;
+}) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [session, setSession] = useState<BranchLoginSession>();
+  const [activation, setActivation] = useState<Awaited<ReturnType<typeof suiteSetup.activationStatus>>>();
+  const [enrollmentToken, setEnrollmentToken] = useState('');
+  const [showToken, setShowToken] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  const openBranch = async (token: string, branchId: string, branchName: string) => {
+    onOpenCatalog(await suiteSetup.openBranchCatalog(token, branchId, branchName));
+  };
+  const openHeadquarters = async (token: string, branches: Branch[]) => {
+    onOpenCatalog(await suiteSetup.openHeadquartersCatalog(token, branches));
+  };
+
+  const login = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy || !username.trim() || !password) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const result = await suiteSetup.loginBranch(username.trim(), password);
+      setPassword('');
+      if (result.activationRequired) {
+        setSession(result);
+        setActivation(await suiteSetup.activationStatus(result.token));
+      } else if (result.deviceScope === 'HEADQUARTERS') {
+        await openHeadquarters(result.token, result.authorizedBranches || []);
+      } else {
+        await openBranch(result.token, result.branchId || '', result.branchName || 'Assigned Branch');
+      }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Branch login failed.'); }
+    finally { setBusy(false); }
+  };
+
+  const activate = async () => {
+    if (!session || !activation || busy || activation.revoked) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const result = await suiteSetup.activateBranchDevice(session.token, enrollmentToken.trim());
+      if (!result.dashboardAllowed || !result.token) {
+        setMessage(result.message || 'Registration is pending. Connect to the Developer Console and retry.');
+        return;
+      }
+      setEnrollmentToken(''); setShowToken(false);
+      if (activation.deviceScope === 'HEADQUARTERS') {
+        await openHeadquarters(result.token, activation.authorizedBranches);
+        notify({ tone: 'success', text: 'This device is activated for Headquarters.' });
+      } else {
+        await openBranch(result.token, activation.branchId, activation.branchName);
+        notify({ tone: 'success', text: `This device is activated for ${activation.branchName}.` });
+      }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Device activation failed.'); }
+    finally { setBusy(false); }
+  };
+
+  const cancel = async () => {
+    if (session?.token) await suiteSetup.logoutIndustry(session.token).catch(() => undefined);
+    setSession(undefined); setActivation(undefined); setPassword(''); setEnrollmentToken('');
+    navigate('setup-owner');
+  };
+
+  if (!session || !activation) return <main className="setup-main">
+    <header className="page-heading"><div className="heading-icon"><ShieldCheck size={27} /></div><div className="heading-copy"><div className="eyebrow">BEVERAGE WORKSPACE</div><h1>Branch Manager / Employee Login</h1><p>Business Suite identifies your assigned branch after authentication.</p></div></header>
+    <div className="setup-columns">
+      <Panel title="Sign in to your branch account" description="No branch picker is used; your account determines the branch and permissions.">
+        <form className="setup-form-grid" onSubmit={login}>
+          <TextField label="Username or Email" value={username} onChange={setUsername} required disabled={busy} />
+          <TextField label="Password" type="password" value={password} onChange={setPassword} required disabled={busy} />
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <Button type="submit" disabled={busy || !username.trim() || !password}>{busy ? 'Signing in…' : 'Sign In'}</Button>
+          <Button variant="secondary" disabled={busy} onClick={() => navigate('setup-owner')}>Cancel</Button>
+        </form>
+      </Panel>
+    </div>
+  </main>;
+
+  const info = activation.deviceInformation;
+  const headquarters = activation.deviceScope === 'HEADQUARTERS';
+  const locationLabel = headquarters ? 'Headquarters' : 'Assigned Branch';
+  return <SetupPageFrame active="setup-device" title={`Activate ${headquarters ? 'Headquarters' : 'Branch'} Workstation`} description={headquarters ? 'Your authenticated account is associated with Headquarters.' : 'Your authenticated account is restricted to its assigned branch.'} navigate={navigate} onBack={() => void cancel()}>
+    <div className="setup-columns">
+      <Panel title={`Authenticated ${headquarters ? 'Headquarters' : 'Branch'} and Device`} description="Location is read from your authenticated account and cannot be changed here.">
+        <dl className="device-details">
+          <div><dt>Organization</dt><dd>{activation.organizationName}</dd></div>
+          <div><dt>{locationLabel}</dt><dd>{headquarters ? activation.registeredLocation || 'Headquarters' : activation.branchName}</dd></div>
+          <div><dt>Workstation Role</dt><dd>{activation.role.replace(/_/g, ' ')}</dd></div>
+          <div><dt>Device Name</dt><dd>{info.hostname || 'Unavailable'}</dd></div>
+          <div><dt>Installation ID</dt><dd>{activation.installationId}</dd></div>
+          <div><dt>Operating System</dt><dd>{info.operating_system} {info.operating_system_version}</dd></div>
+          <div><dt>Architecture</dt><dd>{info.architecture}</dd></div>
+          <div><dt>MAC Address</dt><dd>{info.mac_address || 'Unavailable'}</dd></div>
+          <div><dt>Local IP Address</dt><dd>{info.local_ip_address || 'Unavailable'}</dd></div>
+          <div><dt>Application Version</dt><dd>{info.application_version || 'Unavailable'}</dd></div>
+          <div><dt>Developer Console</dt><dd><StatusBadge status={activation.revoked ? 'REVOKED' : activation.registered ? activation.accountAuthorized ? 'REGISTERED' : 'ACCOUNT NOT AUTHORIZED' : 'NOT REGISTERED'} /></dd></div>
+        </dl>
+      </Panel>
+      <Panel title={`${headquarters ? 'Headquarters' : 'Branch'} Device Activation`} description="Dashboard access remains blocked until device and account authorization succeed.">
+        {activation.revoked && <p className="form-error" role="alert">This installation was revoked. Contact an authorized company administrator.</p>}
+        {!activation.registered && <>
+          <label className="field" htmlFor="branch-enrollment-token"><span>Enrollment Token</span></label>
+          <div className="enrollment-token-row">
+            <input id="branch-enrollment-token" aria-label="Enrollment token" type={showToken ? 'text' : 'password'} autoComplete="off" autoCapitalize="none" spellCheck={false} disabled={busy} value={enrollmentToken} onChange={event => setEnrollmentToken(event.target.value)} placeholder="Enter the token issued by Yenkasa" />
+            <button type="button" className="button secondary" aria-label={showToken ? 'Hide enrollment token' : 'Show enrollment token'} onClick={() => setShowToken(value => !value)}>{showToken ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+          </div>
+          <p className="muted-caption">This token registers the installation for {headquarters ? 'Headquarters' : 'your assigned branch'}. Existing secure installation credentials may be reused.</p>
+        </>}
+        {activation.registered && !activation.accountAuthorized && <p>This device is already registered. Confirm this account’s authorization for {headquarters ? 'Headquarters' : 'the assigned branch'}.</p>}
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {message && <p role="status" className="activation-message">{message}</p>}
+        <div className="setup-actions device-activation-actions">
+          <Button variant="secondary" disabled={busy} onClick={() => void cancel()}>Cancel &amp; Logout</Button>
+          <Button disabled={busy || activation.revoked} onClick={() => void activate()}>{busy ? 'Activating…' : activation.registered ? 'Activate My Account' : 'Save & Activate Device'}</Button>
+        </div>
+      </Panel>
+    </div>
   </SetupPageFrame>;
 }
 
@@ -161,13 +295,13 @@ export function RolesSetupPage({ navigate, notify }: PageProps) {
     event.preventDefault();
     if (saving) return;
     if (!fullName.trim() || !username.trim() || password.length < 8 || !branchId || !role) {
-      setSaveError('Enter the name, username, branch, role and a password of at least 8 characters.');
+      setSaveError('Enter the name, username, work location, role and a password of at least 8 characters.');
       return;
     }
     setSaving(true);
     setSaveError('');
     try {
-      const created = await suiteSetup.createStaff({ branchId, role, fullName: fullName.trim(), username: username.trim(), password });
+      const created = await suiteSetup.createStaff({ branchId: branchId === 'HEADQUARTERS' ? '' : branchId, role, fullName: fullName.trim(), username: username.trim(), password });
       setStaff(accounts => [created, ...accounts]);
       setFullName('');
       setUsername('');
@@ -188,8 +322,9 @@ export function RolesSetupPage({ navigate, notify }: PageProps) {
         <form className="setup-form-grid" onSubmit={addStaff}>
           <TextField label="Staff Name" value={fullName} onChange={setFullName} required disabled={saving} />
           <TextField label="Staff Username" value={username} onChange={setUsername} required disabled={saving} />
-          <label className="field"><span>Branch</span><select value={branchId} onChange={event => setBranchId(event.target.value)} required disabled={saving}>
+          <label className="field"><span>Work Location</span><select value={branchId} onChange={event => setBranchId(event.target.value)} required disabled={saving}>
             <option value="">Select an active branch</option>
+            <option value="HEADQUARTERS">Headquarters</option>
             {branches.map(branch => <option value={branch.id} key={branch.id}>{branch.name}</option>)}
           </select></label>
           <label className="field"><span>Role</span><select value={role} onChange={event => setRole(event.target.value)} required disabled={saving}>
@@ -212,43 +347,88 @@ export function RolesSetupPage({ navigate, notify }: PageProps) {
 }
 
 export function DeviceActivationPage({ navigate, notify }: PageProps) {
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [branchId, setBranchId] = useState('');
-  const [enrollmentToken, setEnrollmentToken] = useState('');
+  const [status, setStatus] = useState<SetupStatus>();
+
   const [activated, setActivated] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [enrollmentToken, setEnrollmentToken] = useState('');
+  const [showToken, setShowToken] = useState(false);
   const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
   useEffect(() => {
-    Promise.all([suiteSetup.listBranches(), suiteSetup.status()]).then(([rows, status]) => {
-      const active = (rows as Branch[]).filter(row => row.status === 'Active');
-      setBranches(active);
-      setBranchId(active[0]?.id ?? '');
-      setActivated(status.deviceActivated);
-    }).catch(() => setError('Unable to retrieve installation status. Sign in as owner first.'));
+    suiteSetup.status().then(value => {
+      setStatus(value);
+      setActivated(value.deviceActivated && value.headquartersAccountAuthorized === true);
+    }).catch(reason => setError(reason instanceof Error ? reason.message : 'Unable to retrieve installation status. Sign in as owner first.'))
+      .finally(() => setLoading(false));
   }, []);
   const activate = async () => {
-    if (busy || !branchId || !enrollmentToken.trim() || activated) return;
+    if (busy || !status || activated || status.deviceRegistrationStatus === 'REVOKED') return;
     setBusy(true); setError('');
     try {
-      await suiteSetup.activateDevice({ branchId, deviceType: 'Desktop', validity: 'Permanent', deviceRole: 'Branch Workstation', enrollmentToken: enrollmentToken.trim() });
-      const status = await suiteSetup.status();
-      setActivated(status.deviceActivated);
-      if (!status.deviceActivated) setError('Registration is pending. Check the enrollment token and Developer Console connection, then retry.');
-      else { setEnrollmentToken(''); notify({ tone: 'info', text: 'Device activation verified.' }); }
+      const result = await suiteSetup.activateDevice({
+        branchId: '', deviceScope: 'HEADQUARTERS', deviceType: 'Desktop', validity: 'Permanent',
+        deviceRole: 'Headquarters Workstation', enrollmentToken: enrollmentToken.trim(),
+      }) as { registrationStatus?: string; registrationError?: string; message?: string };
+      const refreshed = await suiteSetup.status();
+      setStatus(refreshed);
+      setActivated(refreshed.deviceActivated && refreshed.headquartersAccountAuthorized === true);
+      if (!refreshed.deviceActivated || refreshed.headquartersAccountAuthorized !== true) {
+        setMessage(result.message || 'Registration is pending. Connect to the Developer Console and retry.');
+        return;
+      }
+      setEnrollmentToken(''); setShowToken(false);
+      setMessage('Headquarters device activation verified.');
+      notify({ tone: 'success', text: 'Headquarters device activation verified.' });
+
     } catch (e) { setError(e instanceof Error ? e.message : 'Device activation failed'); }
     finally { setBusy(false); }
   };
-  return <SetupPageFrame active="setup-device" title="Device Activation" description="Register this installation using the Business Suite." navigate={navigate} onBack={() => navigate('setup-roles')} onContinue={activated && !busy ? () => navigate('setup-finish') : undefined} continueLabel="Review Finish Setup">
+  const info = status?.deviceInformation;
+  const registration = status?.deviceRegistrationStatus || 'NOT_REGISTERED';
+  const accountOnly = registration === 'REGISTERED' && !activated;
+  const operatingSystem = info?.operating_system
+    ? `${info.operating_system.toLowerCase() === 'darwin' ? 'macOS' : info.operating_system} ${info.operating_system_version || ''}`.trim()
+    : 'Detecting…';
+  return <SetupPageFrame active="setup-device" title="Headquarters Device Activation" description="Register this installation as the company Headquarters workstation." navigate={navigate} onBack={() => navigate('setup-roles')} onContinue={activated && !busy ? () => navigate('setup-finish') : undefined} continueLabel="Review Finish Setup">
     <div className="setup-columns">
-      <Panel title="Device Information" description="Activation status verified by the Suite.">
-        <dl className="device-details"><div><dt>Device</dt><dd>Current desktop installation</dd></div><div><dt>Activation Status</dt><dd><StatusBadge status={activated ? 'Active' : 'Not Activated'} /></dd></div></dl>
+      <Panel title="Detected Device Information" description="Automatically captured by Business Suite on this installation.">
+        <dl className="device-details">
+          <div><dt>Device Name</dt><dd>{info?.hostname || 'Detecting…'}</dd></div>
+          <div><dt>Installation ID</dt><dd>{info?.installation_id || 'Detecting…'}</dd></div>
+          <div><dt>Operating System</dt><dd>{operatingSystem}</dd></div>
+          <div><dt>Architecture</dt><dd>{info?.architecture || 'Detecting…'}</dd></div>
+          <div><dt>MAC Address</dt><dd>{info?.mac_address || 'Unavailable'}</dd></div>
+          <div><dt>Local IP Address</dt><dd>{info?.local_ip_address || 'Unavailable'}</dd></div>
+          <div><dt>Application Version</dt><dd>{info?.application_version || 'Unavailable'}</dd></div>
+          <div><dt>Organization</dt><dd>{status?.organizationName || 'Loading…'}</dd></div>
+          <div><dt>Registered Location</dt><dd>Headquarters</dd></div>
+          <div><dt>Workstation Role</dt><dd>Headquarters Workstation</dd></div>
+        </dl>
+        <div className="device-registration-state"><ShieldCheck size={18} /><span>Developer Console Registration</span><StatusBadge status={registration} /></div>
       </Panel>
-      <Panel title="Device Registration" description="Register this installation for an active branch.">
-        <label className="form-field"><span>Select branch</span><select value={branchId} disabled={busy || activated} onChange={e => setBranchId(e.target.value)}>{branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>
-        <label className="form-field"><span>Enrollment Token</span><input type="password" autoComplete="off" spellCheck={false} value={enrollmentToken} disabled={busy || activated} required onChange={e => setEnrollmentToken(e.target.value)} placeholder="Paste Developer Console enrollment token" /></label>
-        <p>Generate a token for YenkasaBusinessSuite in the Developer Console.</p>
-        <Button className="full-button" disabled={busy || activated || !branchId || !enrollmentToken.trim()} onClick={() => void activate()}>{busy ? 'Registering…' : activated ? 'Activated' : 'Activate Device'}</Button>
+      <Panel title="Headquarters Workstation" description="This computer is associated with the company authority, not a branch.">
+        {loading && <p role="status">Checking this installation…</p>}
+        {registration !== 'REGISTERED' && <>
+          <label className="field" htmlFor="beverage-enrollment-token"><span>Enrollment Token</span></label>
+          <div className="enrollment-token-row">
+            <input id="beverage-enrollment-token" aria-label="Enrollment token" type={showToken ? 'text' : 'password'} autoComplete="off" autoCapitalize="none" spellCheck={false} disabled={busy} value={enrollmentToken} onChange={event => setEnrollmentToken(event.target.value)} placeholder="Enter the token issued by Yenkasa" />
+            <button type="button" className="button secondary" aria-label={showToken ? 'Hide enrollment token' : 'Show enrollment token'} onClick={() => setShowToken(value => !value)}>{showToken ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+          </div>
+          <p className="muted-caption">A new installation requires a valid token. A registered installation may reuse its securely stored credentials.</p>
+        </>}
+        {accountOnly && <p>This Headquarters installation is already registered. Activate the owner account on this device without enrolling a second installation.</p>}
+        {registration === 'REVOKED' && <p className="form-error" role="alert">This installation was revoked. Contact an authorized company administrator.</p>}
+
         {error && <p className="form-error" role="alert">{error}</p>}
+        {message && <p role="status" className="activation-message">{message}</p>}
+        <div className="setup-actions device-activation-actions">
+          <Button variant="secondary" disabled={busy} onClick={() => void suiteSetup.logout().finally(() => navigate('setup-owner'))}><Laptop size={16} />Cancel &amp; Logout</Button>
+          <Button disabled={loading || busy || activated || registration === 'REVOKED'} onClick={() => void activate()}>
+            <ShieldCheck size={17} />{busy ? 'Activating…' : activated ? 'Activated' : accountOnly ? 'Activate My Account' : 'Save & Activate Device'}
+          </Button>
+        </div>
       </Panel>
     </div>
   </SetupPageFrame>;
