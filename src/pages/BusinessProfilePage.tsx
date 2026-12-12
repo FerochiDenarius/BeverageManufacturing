@@ -48,6 +48,8 @@ export function BusinessProfilePage({ service, navigate, notify, onBrandChange }
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (busy) return;
+    if (!profile.registeredName.trim() || !profile.tradingName.trim()) { notify({tone:'error',text:'Enter the registered and trading names.'}); return; }
     setBusy(true);
     try {
       if (inSuite) {
@@ -89,14 +91,14 @@ export function BusinessProfilePage({ service, navigate, notify, onBrandChange }
               <div className="panel-heading compact-heading"><span className="panel-icon"><ImagePlus size={19} /></span><div><h2 id="logo-title">Business Logo</h2><p>Shown on your workspace and documents.</p></div></div>
               <div className="logo-preview" aria-label="Business logo preview">{logoPreview ? <img src={logoPreview} alt="Selected business logo preview" /> : <Droplets size={46} strokeWidth={1.8} />}</div>
               <label className="upload-button"><Upload size={16} /> Choose Logo<input type="file" accept="image/png,image/jpeg,image/webp" onChange={chooseLogo} /></label>
-              <p className="file-hint">PNG, JPG or WebP · up to 2 MB</p>{logoError && <p className="field-error">{logoError}</p>}
+              {logoPreview && <Button variant="secondary" disabled={busy} onClick={()=>{setLogoFile(undefined);setLogoPreview("");setLogoError("");}}>Remove selected logo</Button>}<p className="file-hint">PNG, JPG or WebP · up to 2 MB</p>{logoError && <p className="field-error">{logoError}</p>}
             </section>
             <section className="panel brand-panel" aria-labelledby="brand-color-title">
               <div className="panel-heading compact-heading"><span className="panel-icon"><Palette size={19} /></span><div><h2 id="brand-color-title">Brand Colour</h2><p>Choose a primary accent for the workspace.</p></div></div>
               <div className="swatches" role="group" aria-label="Choose a brand colour">{colorOptions.map((color) => <button className={`color-swatch${profile.brandColor === color ? ' selected' : ''}`} key={color} type="button" style={{ backgroundColor: color }} aria-label={`Use ${color} as brand colour`} aria-pressed={profile.brandColor === color} onClick={() => update('brandColor', color)}>{profile.brandColor === color && <Check size={17} />}</button>)}<label className="custom-color" title="Choose a custom brand colour"><input type="color" value={profile.brandColor} onChange={(event) => update('brandColor', event.target.value)} aria-label="Choose a custom brand colour" /><span>Custom</span></label></div>
               <div className="color-value"><span style={{ backgroundColor: profile.brandColor }} />{profile.brandColor.toUpperCase()}</div>
             </section>
-            <section className="brand-card" aria-label="Brand preview"><div className="brand-card-label">BRAND PREVIEW</div><div className="preview-brand-row"><span className="preview-mark" style={{ backgroundColor: profile.brandColor }}><Droplets size={19} /></span><span className="preview-business-name">{profile.tradingName || 'Your Business Name'}<small>{profile.businessType}</small></span></div>{profile.tagline && <p className="preview-tagline">{profile.tagline}</p>}</section>
+            <section className="brand-card" aria-label="Brand preview"><div className="brand-card-label">BRAND PREVIEW</div><div className="preview-brand-row"><span className="preview-mark" style={{ backgroundColor: profile.brandColor, overflow:"hidden" }}>{logoPreview ? <img src={logoPreview} alt="" style={{width:"100%",height:"100%",objectFit:"contain"}}/> : <Droplets size={19} />}</span><span className="preview-business-name">{profile.tradingName || 'Your Business Name'}<small>{profile.businessType}</small></span></div>{profile.tagline && <p className="preview-tagline">{profile.tagline}</p>}</section>
           </aside>
         </div>
         <footer className="page-actions"><Button variant="secondary" disabled><ArrowLeft size={16} /> Back</Button><Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Continue'} <ArrowRight size={16} /></Button></footer>
@@ -124,7 +126,7 @@ function SetupRail({ active, navigate }: { active: AppRoute; navigate: PageProps
   return <aside className="setup-rail" aria-label="Business setup progress">
     <div className="brand-lockup"><span className="brand-mark"><Droplets size={27} strokeWidth={2.3} /></span><span>{industryIdentity.displayName}</span></div>
     <div className="rail-progress-label">Business Setup <span>(Step {activeIndex + 1} of 6)</span></div>
-    <nav className="setup-steps">{steps.map((step, index) => <button type="button" className={`setup-step${index === activeIndex ? ' active' : ''}${index < activeIndex ? ' done' : ''}`} key={step.route} onClick={() => navigate(step.route)} aria-current={index === activeIndex ? 'step' : undefined}><span className="step-number">{index < activeIndex ? <Check size={15} /> : index + 1}</span><span>{step.title}</span></button>)}</nav>
+    <nav className="setup-steps">{steps.map((step, index) => <button type="button" className={`setup-step${index === activeIndex ? ' active' : ''}${''}`} key={step.route} onClick={() => navigate(step.route)} aria-current={index === activeIndex ? 'step' : undefined}><span className="step-number">{index + 1}</span><span>{step.title}</span></button>)}</nav>
     <div className="rail-note"><Droplets size={48} strokeWidth={1.4} /><span>Drinks &amp; Water<br />Manufacturing</span></div>
   </aside>;
 }
