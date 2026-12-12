@@ -197,13 +197,19 @@ export class SuiteSetupBridge {
     const desktop = bridge();
     const close = () => desktop.auth('logout', { token });
     try {
-      const entitlement = await this.subscription(token, 'complete-setup');
+      const entitlement = await this.subscription(token);
       if (!entitlement.valid) throw new Error('An active Beverage subscription is required.');
       const activation = await this.activationStatus(token);
       if (!activation.dashboardAllowed || activation.deviceScope !== 'HEADQUARTERS') {
         throw new Error('The registered Headquarters workstation is required.');
       }
-      return await this.openHeadquartersCatalog(token, activation.authorizedBranches);
+      const catalog = await this.openHeadquartersCatalog(token, activation.authorizedBranches);
+      const status = await this.status();
+      if (!status.setupComplete) {
+        const completed = await this.subscription(token, 'complete-setup');
+        if (!completed.valid) throw new Error('Setup completion requires an active subscription.');
+      }
+      return catalog;
     } catch (error) {
       await close().catch(() => undefined);
       throw error;
