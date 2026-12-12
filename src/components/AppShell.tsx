@@ -40,13 +40,13 @@ const titles: Record<AppRoute, string> = {
   staff: 'Staff Management', reports: 'Reports', settings: 'Settings',
 };
 
-export function AppShell({ route, theme, onThemeChange, children, live }: { route: AppRoute; theme: Theme; onThemeChange: (theme: Theme) => void; children: ReactNode; live?: { branches: { id: string; name: string }[]; branch: string; onBranchChange: (id: string) => void; onNavigate: (route: AppRoute) => void; onSignOut: () => void; availableRoutes: AppRoute[] } }) {
+export function AppShell({ route, theme, onThemeChange, children, live, organizationName }: { route: AppRoute; theme: Theme; onThemeChange: (theme: Theme) => void; children: ReactNode; organizationName?: string; live?: { branches: { id: string; name: string }[]; branch: string; onBranchChange: (id: string) => void; onNavigate: (route: AppRoute) => void; onSignOut: () => void; availableRoutes: AppRoute[] } }) {
   const [branch, setBranch] = useState('Oyarifa Plant');
   return <div className="operations-shell">
     <aside className="operations-sidebar">
       <a className="operations-brand" href={`#${routePaths.dashboard}`} onClick={live ? event => { event.preventDefault(); live.onNavigate('dashboard'); } : undefined}>
         <span className="brand-mark"><Beaker size={23} /></span>
-        <span>Drinks &amp; Water<small>Manufacturing</small></span>
+        <span style={{minWidth:0,overflowWrap:'anywhere'}}>{organizationName || 'Drinks & Water'}<small>Manufacturing</small></span>
       </a>
       <nav className="operations-nav" aria-label="Main navigation">
         {navigation.map(({ label, route: target, icon: Icon }, index) => <a key={target} href={live && !live.availableRoutes.includes(target) ? undefined : `#${routePaths[target]}`} aria-disabled={live && !live.availableRoutes.includes(target) ? true : undefined} onClick={live ? event => { event.preventDefault(); if (live.availableRoutes.includes(target)) live.onNavigate(target); } : undefined} title={live && !live.availableRoutes.includes(target) ? 'Backend integration pending' : undefined} className={`nav-link${route === target ? ' active' : ''}${index === 1 || index === 6 || index === 10 || index === 14 ? ' nav-break' : ''}`} aria-current={route === target ? 'page' : undefined}>
