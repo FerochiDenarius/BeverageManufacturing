@@ -17,13 +17,17 @@ export function ProductsPage({ service, notify, live = false }: CatalogPageProps
   const { data, loading, error, reload } = useAsyncLoad(loader, [service]);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All products');
+  const [stockFilter, setStockFilter] = useState('All stock');
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [name, setName] = useState(''); const [type, setType] = useState<Product['category']>('Water'); const [size, setSize] = useState(''); const [unit, setUnit] = useState('Bottle'); const [price, setPrice] = useState('');
-  const rows = useMemo(() => (data ?? []).filter((item) => `${item.sku} ${item.name} ${item.size}`.toLowerCase().includes(query.toLowerCase()) && (category === 'All products' || item.category === category)), [data, query, category]);
+  const rows = useMemo(() => (data ?? []).filter((item) => `${item.sku} ${item.name} ${item.size}`.toLowerCase().includes(query.trim().toLowerCase()) && (category === 'All products' || item.category === category) && (stockFilter === 'All stock' || (stockFilter === 'Out of Stock' ? item.stock <= 0 || item.status === 'Out of Stock' : item.stock > 0 && item.status === stockFilter))), [data, query, category, stockFilter]);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (saving) return;
+    if (!name.trim() || !size.trim() || !price.trim() || !Number.isFinite(Number(price)) || Number(price) < 0) {
+      notify({ tone: 'error', text: 'Enter a product name, pack size and valid non-negative price.' }); return;
+    }
     setSaving(true);
     try {
       await service.createProduct({ name: name.trim(), category: type, size: size.trim(), unit, price: Number(price) });
@@ -32,17 +36,17 @@ export function ProductsPage({ service, notify, live = false }: CatalogPageProps
     } catch (reason) { notify({ tone: 'error', text: reason instanceof Error ? reason.message : 'Could not add product.' }); }
     finally { setSaving(false); }
   };
-  if (loading) return <LoadingState />; if (error || !data) return <ErrorState message={error || 'Products could not be loaded.'} onRetry={reload} />;
+  if (loading) return <LoadingState label={live ? 'Loading products…' : undefined} />; if (error || !data) return <ErrorState message={error || 'Products could not be loaded.'} onRetry={reload} />;
   return <>
     <PageTitle title="Products" description="Finished products, pack sizes and selling prices." action={<Button onClick={() => setShowForm(true)}><Plus size={16} /> Add Product</Button>} />
-    <div className="stats-grid compact-stats"><StatCard label="Total Products" value={String(data.length)} icon={<Boxes size={19} />} /><StatCard label="Units in Stock" value={formatNumber(data.reduce((sum, item) => sum + item.stock, 0))} icon={<Check size={19} />} tone="green" /><StatCard label="Low Stock" value={String(data.filter((item) => item.status === 'Low Stock').length)} icon={<AlertTriangle size={19} />} tone="orange" /><StatCard label="Product Groups" value={String(new Set(data.map(item => item.category)).size)} icon={<Factory size={19} />} tone="purple" /></div>
+    <div className="stats-grid compact-stats"><StatCard label="Total Products" value={String(data.length)} icon={<Boxes size={19} />} /><StatCard label="Products in Stock" value={String(data.filter(item => item.stock > 0).length)} icon={<Check size={19} />} tone="green" /><StatCard label="Stock Alerts" value={String(data.filter((item) => item.stock <= 0 || item.status === 'Low Stock' || item.status === 'Out of Stock').length)} icon={<AlertTriangle size={19} />} tone="orange" /><StatCard label="Product Groups" value={String(new Set(data.map(item => item.category)).size)} icon={<Factory size={19} />} tone="purple" /></div>
     <Panel className="table-panel">
-      <div className="table-toolbar"><div className="tabs" role="tablist" aria-label="Filter products">{['All products', 'Water', 'Drink', 'Packaging'].map((item) => <button key={item} role="tab" aria-selected={category === item} className={category === item ? 'selected' : ''} onClick={() => setCategory(item)}>{item}</button>)}</div><label className="search-field"><Search size={16} /><input aria-label="Search products" placeholder="Search by name or code" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
-      {rows.length ? <DataTable headers={['Product Code', 'Product', 'Category', 'Pack Size', 'Unit Price', 'Stock', 'Status', 'Action']}>
-        {rows.map((item) => <tr key={item.id}><td><strong>{item.sku}</strong></td><td><strong>{item.name}</strong></td><td>{item.category}</td><td>{item.size}</td><td>{formatMoney(item.price)}</td><td>{formatNumber(item.stock)} {item.unit.toLowerCase()}s</td><td><StatusBadge status={item.status} /></td><td>{!live && <Button variant="quiet" onClick={() => notify({ tone: 'info', text: `${item.name} is sample data; editing will be added during review.` })}>View</Button>}</td></tr>)}
-      </DataTable> : <EmptyState title="No products match" detail="Change the search or category filter." />}
+      <div className="table-toolbar"><div className="tabs" role="tablist" aria-label="Filter products">{['All products', 'Water', 'Drink', 'Packaging'].map((item) => <button key={item} role="tab" aria-selected={category === item} className={category === item ? 'selected' : ''} onClick={() => setCategory(item)}>{item}</button>)}</div><label className="search-field"><Search size={16} /><input aria-label="Search products" placeholder="Search by name or code" value={query} onChange={(event) => setQuery(event.target.value)} /></label><label className="field"><span>Stock status</span><select value={stockFilter} onChange={event => setStockFilter(event.target.value)}>{['All stock', 'In Stock', 'Low Stock', 'Out of Stock'].map(status => <option key={status}>{status}</option>)}</select></label><Button variant="secondary" onClick={reload}>Refresh</Button></div>
+      {rows.length ? <DataTable headers={['Product Code', 'Product', 'Category', 'Pack Size', 'Unit Price', 'Stock', 'Status', ...(!live ? ['Action'] : [])]}>
+        {rows.map((item) => <tr key={item.id}><td><strong>{item.sku}</strong></td><td><strong>{item.name}</strong></td><td>{item.category}</td><td>{item.size}</td><td>{formatMoney(item.price)}</td><td>{formatNumber(item.stock)} {item.unit}</td><td><StatusBadge status={item.status} /></td>{!live && <td><Button variant="quiet" onClick={() => notify({ tone: 'info', text: `${item.name} is sample data; editing will be added during review.` })}>View</Button></td>}</tr>)}
+      </DataTable> : <EmptyState title={data.length ? "No products match" : "No products yet"} detail={data.length ? "Change the search or filters." : "Add your first product to begin."} />}
     </Panel>
-    {showForm && <Modal title="Add Product" onClose={() => setShowForm(false)} onSubmit={(event) => void submit(event)} busy={saving} preview={!live}>
+    {showForm && <Modal title="Add Product" onClose={() => { if (!saving) setShowForm(false); }} onSubmit={(event) => void submit(event)} busy={saving} preview={!live}>
       <TextField label="Product Name" value={name} onChange={setName} required />
       <SelectField label="Category" value={type} onChange={(value) => setType(value as Product['category'])} options={['Water', 'Drink', 'Packaging']} required />
       <TextField label="Pack Size" value={size} onChange={setSize} placeholder="e.g. 500 ml" required />
