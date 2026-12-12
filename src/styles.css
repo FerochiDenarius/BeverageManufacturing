@@ -531,3 +531,21 @@ tbody tr:hover { background: #f9fbfe; }
 .device-details > div { font-size: 13px; padding: 12px 2px; }
 .device-details dd { overflow-wrap: anywhere; text-align: right; }
 .device-registration-state { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 18px; font-size: 13px; }
+
+/* Shared operational readability and keyboard navigation. */
+.operations-shell .nav-link { font-size: 12px; min-height: 38px; }
+.operations-shell .operations-brand { font-size: 14px; }
+.operations-shell .topbar-title h1 { font-size: 17px; }
+.operations-shell .branch-picker { font-size: 12px; }
+.operations-shell .branch-picker select { font-size: 12px; max-width: 210px; min-height: 34px; }
+.operations-shell .operations-footer { font-size: 11px; }
+.operations-shell :is(a,button,input,select):focus-visible { outline: 2px solid var(--brand-color); outline-offset: 2px; }
+.operations-shell .nav-link:focus-visible { outline-color: #fff; outline-offset: -2px; }
+.operations-shell .tabs { display:flex; flex-wrap:wrap; gap:6px; margin: 12px 0; }
+.operations-shell .tabs > button { font: inherit; padding: 9px 14px; border:1px solid #dbe3ee; border-radius:6px; background:transparent; color:inherit; cursor:pointer; }
+.operations-shell .tabs > button.selected { background:var(--brand-color); border-color:var(--brand-color); color:#fff; }
+:root[data-theme='dark'] .operations-shell .tabs > button:not(.selected) { border-color:#475871; }
+.operations-shell .table-wrap th { white-space:nowrap; }
+.operations-shell .table-wrap :is(td,th) { font-size:12px; }
+.operations-shell .field :is(input,select) { font-size:13px; }
+.operations-shell .button:disabled { cursor:not-allowed; opacity:.6; }
