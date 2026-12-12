@@ -39,7 +39,7 @@ export function App() {
     let active = true;
     void suiteSetup.status().then(status => {
       if (!active) return;
-      const firstRoute = status.organisationConfigured ? 'setup-owner' : 'setup-profile';
+      const firstRoute = status.setupComplete && status.ownerConfigured ? 'branch-login' : status.organisationConfigured ? 'setup-owner' : 'setup-profile';
       window.location.hash = `#${routePaths[firstRoute]}`;
       setRoute(firstRoute);
     }).catch(() => {
@@ -67,7 +67,7 @@ export function App() {
     <CatalogWorkspace session={catalog} notify={notify} onSignOut={() => {
       setCatalog(undefined);
       suiteSetup.clearSession();
-      navigate('setup-owner');
+      navigate('branch-login');
       void catalog.close().catch(() => undefined);
     }} />
     {toast && <Toast {...toast} onClose={() => setToast(undefined)} />}
