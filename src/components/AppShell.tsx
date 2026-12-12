@@ -33,7 +33,7 @@ const navigation: Array<{ label: string; route: AppRoute; icon: typeof LayoutDas
 const titles: Record<AppRoute, string> = {
   'setup-profile': 'Business Profile & Branding', 'setup-factory': 'Factory & Branch Setup', 'setup-owner': 'Owner Account Setup',
   'setup-roles': 'Roles & Permissions', 'setup-device': 'Device Activation', 'setup-finish': 'Finish Setup',
-  'branch-login': 'Branch / Headquarters Login',
+  'branch-login': 'Branch / Headquarters Login', 'owner-login': 'Headquarters Owner Login',
   dashboard: 'Dashboard', products: 'Products', 'raw-materials': 'Raw Materials', production: 'Production',
   quality: 'Quality Control', inventory: 'Inventory', purchasing: 'Purchasing', sales: 'Sales', cashier: 'Cashier',
   distribution: 'Distribution', customers: 'Customers', suppliers: 'Suppliers', expenses: 'Expenses', finance: 'Financials',
