@@ -141,6 +141,31 @@ type BranchLoginSession = {
   activationRequired: boolean;
 };
 
+export function OwnerLoginPage({ navigate, onOpenCatalog }: PageProps & { onOpenCatalog: (session: CatalogSession) => void }) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const login = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy || !username.trim() || !password) return;
+    setBusy(true); setError('');
+    try { onOpenCatalog(await suiteSetup.openCatalog(username.trim(), password)); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'Owner login failed.'); }
+    finally { setPassword(''); setBusy(false); }
+  };
+  return <main className="setup-main">
+    <header className="page-heading"><div className="heading-copy"><h1>Headquarters Owner Login</h1><p>Sign in using your Business Suite owner account.</p></div></header>
+    <Panel title="Owner authentication"><form className="setup-form-grid" onSubmit={login}>
+      <TextField label="Username or Email" value={username} onChange={setUsername} required disabled={busy} />
+      <TextField label="Password" type="password" value={password} onChange={setPassword} required disabled={busy} />
+      {error && <p role="alert" className="form-error">{error}</p>}
+      <Button type="submit" disabled={busy || !username.trim() || !password}>{busy ? 'Signing in…' : 'Sign In'}</Button>
+      <Button variant="secondary" disabled={busy} onClick={() => navigate('branch-login')}>Manager / Employee Login</Button>
+    </form></Panel>
+  </main>;
+}
+
 export function BranchLoginPage({ navigate, notify, onOpenCatalog }: PageProps & {
   onOpenCatalog: (session: CatalogSession) => void;
 }) {
@@ -216,7 +241,7 @@ export function BranchLoginPage({ navigate, notify, onOpenCatalog }: PageProps &
           <TextField label="Password" type="password" value={password} onChange={setPassword} required disabled={busy} />
           {error && <p className="form-error" role="alert">{error}</p>}
           <Button type="submit" disabled={busy || !username.trim() || !password}>{busy ? 'Signing in…' : 'Sign In'}</Button>
-          <Button variant="secondary" disabled={busy} onClick={() => navigate('setup-owner')}>Cancel</Button>
+          <Button variant="secondary" disabled={busy} onClick={() => navigate('owner-login')}>Owner Login</Button>
         </form>
       </Panel>
     </div>
