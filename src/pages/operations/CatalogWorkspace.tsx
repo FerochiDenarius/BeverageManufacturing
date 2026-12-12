@@ -34,8 +34,9 @@ function PendingPage({route}:{route:AppRoute}) {
   </section>;
 }
 
-export function CatalogWorkspace({ session, notify, onSignOut, theme, onThemeChange }: {
+export function CatalogWorkspace({ session, notify, onSignOut, theme, onThemeChange, organizationName }: {
   session: CatalogSession;
+  organizationName?: string;
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
   notify: (message: ToastMessage) => void;
@@ -63,7 +64,7 @@ export function CatalogWorkspace({ session, notify, onSignOut, theme, onThemeCha
   }, [service, page, attempt]);
   const props = { service, notify, live: true };
 
-  return <AppShell route={page} theme={theme} onThemeChange={onThemeChange} live={{ branches: session.branches, branch, onBranchChange: id => { setCounts(undefined); setError(''); setBranch(id); }, onNavigate: setPage, onSignOut, availableRoutes: pages }}>
+  return <AppShell organizationName={organizationName} route={page} theme={theme} onThemeChange={onThemeChange} live={{ branches: session.branches, branch, onBranchChange: id => { setCounts(undefined); setError(''); setBranch(id); }, onNavigate: setPage, onSignOut, availableRoutes: pages }}>
     <div key={branch}>
       {page === 'dashboard' ? <section>
         {session.headquarters && <HeadquartersOverview session={session} onBranch={id=>{setCounts(undefined);setError('');setBranch(id);}}/>}
