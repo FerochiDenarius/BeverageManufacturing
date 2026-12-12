@@ -17,7 +17,7 @@ export function App() {
   const service = useMemo(() => new MockIndustryService(), []);
   const [route, setRoute] = useState<AppRoute>(() => routeFromHash(window.location.hash));
   const inSuite = suiteSetup.isAvailable();
-  const [starting, setStarting] = useState(() => inSuite && !window.location.hash);
+  const [starting, setStarting] = useState(() => inSuite);
   const [startupError, setStartupError] = useState('');
   const [startupAttempt, setStartupAttempt] = useState(0);
   const [catalog, setCatalog] = useState<CatalogSession>();
@@ -35,7 +35,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!inSuite || window.location.hash) return;
+    if (!inSuite) return;
     let active = true;
     void suiteSetup.status().then(status => {
       if (!active) return;
