@@ -9,7 +9,30 @@ import { InventoryPage, ProductsPage, RawMaterialsPage } from './CatalogPages';
 import { HeadquartersOverview } from './HeadquartersOverview';
 import { StaffAccessPage } from './StaffAccessPage';
 
-const pages: AppRoute[] = ['dashboard', 'products', 'raw-materials', 'inventory', 'staff'];
+const pages: AppRoute[] = ['dashboard', 'products', 'raw-materials', 'production', 'quality', 'inventory', 'purchasing', 'sales', 'cashier', 'distribution', 'customers', 'suppliers', 'expenses', 'finance', 'reports', 'staff', 'settings'];
+const pendingPages: Partial<Record<AppRoute, { title: string; sections: string[] }>> = {
+  production: {title:'Production',sections:['Production batches','Formulas','Material consumption','Production history']},
+  quality: {title:'Quality Control',sections:['Inspections','Quality results','Approvals']},
+  purchasing: {title:'Purchasing',sections:['Purchase orders','Stock receiving','Purchase history']},
+  sales: {title:'Sales & Invoicing',sections:['Wholesale sales','Retail sales','Invoices','Quotations']},
+  cashier: {title:'Cashier & Payments',sections:['Receive payment','Payment history','Receipts']},
+  distribution: {title:'Distribution',sections:['Delivery orders','Dispatch','Delivery history']},
+  customers: {title:'Customers',sections:['Customer directory','Outstanding balances','Transactions']},
+  suppliers: {title:'Suppliers',sections:['Supplier directory','Purchase history','Balances']},
+  expenses: {title:'Expenses',sections:['Expense records','Categories','Approvals']},
+  finance: {title:'Financials',sections:['Income and expenses','Receivables','Payables']},
+  reports: {title:'Reports',sections:['Sales reports','Inventory reports','Production reports','Financial reports']},
+  settings: {title:'Settings',sections:['Business profile','Branding','Branch management','Cloud synchronization','Backup and recovery']},
+};
+function PendingPage({route}:{route:AppRoute}) {
+  const config=pendingPages[route];
+  if(!config)return <EmptyState title="Page unavailable" detail="This page is not ready."/>;
+  return <section><PageTitle title={config.title} description="Beverage Manufacturing · workspace"/>
+    <Panel title="Coming Soon" description="This module is not yet connected to live business records.">
+      <div className="stats-grid">{config.sections.map(section=><Panel key={section} title={section}><p>Coming soon</p></Panel>)}</div>
+    </Panel>
+  </section>;
+}
 
 export function CatalogWorkspace({ session, notify, onSignOut, theme, onThemeChange }: {
   session: CatalogSession;
@@ -74,7 +97,7 @@ export function CatalogWorkspace({ session, notify, onSignOut, theme, onThemeCha
           <Panel title="Recent Transactions"><EmptyState title="Data unavailable" detail="Payment service is not connected yet."/></Panel>
         </div>
       </section> : page === 'products' ? <ProductsPage {...props} /> : page === 'raw-materials'
-        ? <RawMaterialsPage {...props} /> : page === 'staff' ? <StaffAccessPage branches={session.branches}/> : <InventoryPage {...props} />}
+        ? <RawMaterialsPage {...props} /> : page === 'staff' ? <StaffAccessPage branches={session.branches}/> : page === 'inventory' ? <InventoryPage {...props} /> : <PendingPage route={page} />}
     </div>
   </AppShell>;
 }
