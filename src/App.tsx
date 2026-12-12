@@ -4,7 +4,7 @@ import { Toast } from './components/ui';
 import { routeFromHash, routePaths, type AppRoute, type ToastMessage } from './domain/navigation';
 import { MockIndustryService } from './services/mockIndustryService';
 import { BusinessProfilePage } from './pages/BusinessProfilePage';
-import { BranchLoginPage, DeviceActivationPage, FactoryBranchPage, FinishSetupPage, OwnerSetupPage, RolesSetupPage } from './pages/setup/SetupPages';
+import { BranchLoginPage, DeviceActivationPage, FactoryBranchPage, FinishSetupPage, OwnerLoginPage, OwnerSetupPage, RolesSetupPage } from './pages/setup/SetupPages';
 import { DashboardPage } from './pages/operations/DashboardPage';
 import { InventoryPage, ProductsPage, ProductionPage, QualityPage, RawMaterialsPage } from './pages/operations/CatalogPages';
 import { CashierPage, DistributionPage, SalesPage } from './pages/operations/SalesPages';
@@ -39,7 +39,7 @@ export function App() {
     let active = true;
     void suiteSetup.status().then(status => {
       if (!active) return;
-      const firstRoute = status.deviceScope === 'BRANCH' ? 'branch-login' : status.deviceActivated && status.ownerConfigured ? 'setup-finish' : status.organisationConfigured ? 'setup-owner' : 'setup-profile';
+      const firstRoute = status.deviceScope === 'BRANCH' ? 'branch-login' : status.deviceActivated && status.ownerConfigured ? (status.setupComplete ? 'owner-login' : 'setup-finish') : status.organisationConfigured ? 'setup-owner' : 'setup-profile';
       window.location.hash = `#${routePaths[firstRoute]}`;
       setRoute(firstRoute);
     }).catch(() => {
@@ -69,13 +69,14 @@ export function App() {
       suiteSetup.clearSession();
       setStarting(true);
       void catalog.close().catch(() => undefined).then(() => suiteSetup.status()).then(status => {
-        navigate(status.deviceScope === 'BRANCH' ? 'branch-login' : 'setup-finish');
+        navigate(status.deviceScope === 'BRANCH' ? 'branch-login' : 'owner-login');
       }).catch(() => {
         navigate('setup-finish');
       }).finally(() => setStarting(false));
     }} />
     {toast && <Toast {...toast} onClose={() => setToast(undefined)} />}
   </div>;
+  if (route === 'owner-login') return <OwnerLoginPage {...props} onOpenCatalog={setCatalog} />;
   if (route === 'branch-login') return <div className="app-root" style={{ '--brand-color': brandColor } as CSSProperties}>
     <BranchLoginPage {...props} onOpenCatalog={setCatalog} />
     {toast && <Toast {...toast} onClose={() => setToast(undefined)} />}
