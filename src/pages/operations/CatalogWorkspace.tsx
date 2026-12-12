@@ -1,23 +1,27 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button } from '../../components/ui';
-import type { ToastMessage } from '../../domain/navigation';
+import { StatCard } from '../../components/ui';
+import { AppShell, type Theme } from '../../components/AppShell';
+import { Package, Archive, Boxes, Building2 } from 'lucide-react';
+import type { AppRoute, ToastMessage } from '../../domain/navigation';
 import type { CatalogSession } from '../../services/suiteSetupBridge';
 import { InventoryPage, ProductsPage, RawMaterialsPage } from './CatalogPages';
 
-const pages = ['Dashboard', 'Products', 'Raw Materials', 'Inventory'] as const;
+const pages: AppRoute[] = ['dashboard', 'products', 'raw-materials', 'inventory'];
 
-export function CatalogWorkspace({ session, notify, onSignOut }: {
+export function CatalogWorkspace({ session, notify, onSignOut, theme, onThemeChange }: {
   session: CatalogSession;
+  theme: Theme;
+  onThemeChange: (theme: Theme) => void;
   notify: (message: ToastMessage) => void;
   onSignOut: () => void;
 }) {
-  const [page, setPage] = useState<(typeof pages)[number]>('Dashboard');
+  const [page, setPage] = useState<AppRoute>('dashboard');
   const [branch, setBranch] = useState(session.branches[0].id);
   const service = useMemo(() => session.service(branch), [session, branch]);
   const [counts, setCounts] = useState<{ products: number; materials: number; movements: number }>();
   const [error, setError] = useState('');
   useEffect(() => {
-    if (page !== 'Dashboard') return;
+    if (page !== 'dashboard') return;
     let active = true;
     setCounts(undefined); setError('');
     Promise.all([service.getProducts(), service.getRawMaterials(), service.getInventoryMovements()]).then(([products, materials, movements]) => {
@@ -27,32 +31,21 @@ export function CatalogWorkspace({ session, notify, onSignOut }: {
   }, [service, page]);
   const props = { service, notify, live: true };
 
-  return <main className="setup-main">
-    <div className="page-heading">
-      <div className="heading-copy"><h1>Beverage Workspace</h1></div>
-      <label className="form-field"><span>Branch</span><select value={branch} onChange={event => setBranch(event.target.value)}>
-        {session.branches.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select></label>
-      <Button variant="secondary" onClick={onSignOut}>Sign Out</Button>
-    </div>
-    <nav className="tabs" aria-label="Stock workspace">
-      {pages.map(item => <button type="button" key={item} aria-current={page === item ? 'page' : undefined}
-        className={page === item ? 'selected' : ''} onClick={() => setPage(item)}>{item}</button>)}
-    </nav>
-    <div key={branch} className="setup-page-content">
-      {page === 'Dashboard' ? <section>
+  return <AppShell route={page} theme={theme} onThemeChange={onThemeChange} live={{ branches: session.branches, branch, onBranchChange: setBranch, onNavigate: setPage, onSignOut, availableRoutes: pages }}>
+    <div key={branch}>
+      {page === 'dashboard' ? <section>
         <h2>Business Dashboard</h2>
         <p>Live records for the selected authorized branch.</p>
         {error ? <p role="alert">{error}</p> : !counts ? <p role="status">Loading dashboard…</p> :
           <div className="stats-grid dashboard-stats">
-            <div className="panel"><h3>Products</h3><strong>{counts.products}</strong></div>
-            <div className="panel"><h3>Raw Materials</h3><strong>{counts.materials}</strong></div>
-            <div className="panel"><h3>Stock Movements</h3><strong>{counts.movements}</strong></div>
-            <div className="panel"><h3>Authorized Branches</h3><strong>{session.branches.length}</strong></div>
+            <StatCard label="Products" value={String(counts.products)} icon={<Package size={20}/>} tone="blue" />
+            <StatCard label="Raw Materials" value={String(counts.materials)} icon={<Archive size={20}/>} tone="green" />
+            <StatCard label="Stock Movements" value={String(counts.movements)} icon={<Boxes size={20}/>} tone="purple" />
+            <StatCard label="Authorized Branches" value={String(session.branches.length)} icon={<Building2 size={20}/>} tone="blue" />
           </div>}
         <p>Production, sales, finance and administrative modules are not connected to this workspace yet.</p>
-      </section> : page === 'Products' ? <ProductsPage {...props} /> : page === 'Raw Materials'
+      </section> : page === 'products' ? <ProductsPage {...props} /> : page === 'raw-materials'
         ? <RawMaterialsPage {...props} /> : <InventoryPage {...props} />}
     </div>
-  </main>;
+  </AppShell>;
 }
