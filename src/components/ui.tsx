@@ -37,9 +37,9 @@ export function TextField({ label, value, onChange, required, type = 'text', pla
   return <label className="field" htmlFor={id}><span>{label}{required && <i> *</i>}</span><input id={id} type={type} value={value} onChange={(event) => onChange(event.target.value)} required={required} placeholder={placeholder} min={min} step={step} disabled={disabled} aria-invalid={Boolean(error)} />{error && <small className="field-error">{error}</small>}</label>;
 }
 
-export function SelectField({ label, value, onChange, options, required }: { label: string; value: string; onChange: (value: string) => void; options: string[]; required?: boolean }) {
+export function SelectField({ label, value, onChange, options, required, disabled }: { label: string; value: string; onChange: (value: string) => void; options: string[]; required?: boolean; disabled?: boolean }) {
   const id = useId();
-  return <label className="field" htmlFor={id}><span>{label}{required && <i> *</i>}</span><select id={id} value={value} onChange={(event) => onChange(event.target.value)} required={required}>{options.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>;
+  return <label className="field" htmlFor={id}><span>{label}{required && <i> *</i>}</span><select id={id} value={value} onChange={(event) => onChange(event.target.value)} required={required} disabled={disabled}>{options.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>;
 }
 
 export function Button({ children, variant = 'primary', type = 'button', disabled, onClick, className = '' }: { children: ReactNode; variant?: 'primary' | 'secondary' | 'quiet' | 'danger'; type?: 'button' | 'submit'; disabled?: boolean; onClick?: () => void; className?: string }) {

@@ -26,4 +26,5 @@ export type PageProps = {
   navigate: (route: AppRoute) => void;
   notify: (message: ToastMessage) => void;
   onBrandChange?: (color: string) => void;
+  recordsUnavailable?: boolean;
 };

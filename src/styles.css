@@ -280,6 +280,10 @@ tbody tr:hover { background: #f9fbfe; }
 .alert-list strong, .alert-list small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .alert-list strong { color: #314964; font-size: 9px; }
 .alert-list small { margin-top: 4px; color: #7a8ba0; font-size: 8px; }
+.inventory-status-chart { display: grid; gap: 12px; padding: 12px 0; }
+.inventory-status-label { display: flex; justify-content: space-between; margin-bottom: 4px; }
+.inventory-status-track { height: 12px; overflow: hidden; border-radius: 6px; background: rgba(128, 128, 128, .18); }
+.inventory-status-track > div { height: 100%; border-radius: inherit; }
 .alert-indicator { display: grid; width: 28px; height: 28px; flex: 0 0 28px; place-items: center; border-radius: 7px; }
 .alert-indicator.warn { color: #bb751d; background: #fff4e3; }
 .alert-indicator.bad { color: #ba4343; background: #fff0ef; }

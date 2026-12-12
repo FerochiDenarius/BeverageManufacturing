@@ -5,10 +5,7 @@ import { routeFromHash, routePaths, type AppRoute, type ToastMessage } from './d
 import { MockIndustryService } from './services/mockIndustryService';
 import { BusinessProfilePage } from './pages/BusinessProfilePage';
 import { BranchLoginPage, DeviceActivationPage, FactoryBranchPage, FinishSetupPage, OwnerLoginPage, OwnerSetupPage, RolesSetupPage } from './pages/setup/SetupPages';
-import { DashboardPage } from './pages/operations/DashboardPage';
-import { InventoryPage, ProductsPage, ProductionPage, QualityPage, RawMaterialsPage } from './pages/operations/CatalogPages';
-import { CashierPage, DistributionPage, SalesPage } from './pages/operations/SalesPages';
-import { EntityPage, FinancePage, ReportsPage, SettingsPage } from './pages/operations/AdminPages';
+import { OperationalPage } from './pages/operations/OperationalPage';
 import { sampleBusinessProfile } from './data/businessProfile';
 import { suiteSetup, type CatalogSession } from './services/suiteSetupBridge';
 import { CatalogWorkspace } from './pages/operations/CatalogWorkspace';
@@ -96,26 +93,10 @@ export function App() {
 
   if (inSuite) return <FinishSetupPage {...props} onOpenCatalog={setCatalog} />;
 
-  const page = route === 'dashboard' ? <DashboardPage {...props} />
-    : route === 'products' ? <ProductsPage {...props} />
-      : route === 'raw-materials' ? <RawMaterialsPage {...props} />
-        : route === 'production' ? <ProductionPage {...props} />
-          : route === 'quality' ? <QualityPage {...props} />
-            : route === 'inventory' ? <InventoryPage {...props} />
-              : route === 'purchasing' ? <EntityPage {...props} kind="purchasing" />
-                : route === 'sales' ? <SalesPage {...props} />
-                  : route === 'cashier' ? <CashierPage {...props} />
-                    : route === 'distribution' ? <DistributionPage {...props} />
-                      : route === 'customers' ? <EntityPage {...props} kind="customers" />
-                        : route === 'suppliers' ? <EntityPage {...props} kind="suppliers" />
-                          : route === 'expenses' ? <EntityPage {...props} kind="expenses" />
-                            : route === 'finance' ? <FinancePage {...props} />
-                              : route === 'staff' ? <EntityPage {...props} kind="staff" />
-                                : route === 'reports' ? <ReportsPage {...props} />
-                                  : <SettingsPage {...props} theme={theme} onThemeChange={setTheme} onBrandChange={setBrandColor} />;
-
   return <div className="app-root operations-root" style={{ '--brand-color': brandColor } as CSSProperties}>
-    <AppShell route={route} theme={theme} onThemeChange={setTheme}>{page}</AppShell>
+    <AppShell route={route} theme={theme} onThemeChange={setTheme}>
+      <OperationalPage {...props} route={route} theme={theme} onThemeChange={setTheme} />
+    </AppShell>
     {toast && <Toast {...toast} onClose={() => setToast(undefined)} />}
   </div>;
 }
