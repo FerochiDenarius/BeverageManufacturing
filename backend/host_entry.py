@@ -38,6 +38,9 @@ class SessionPayload(BaseModel):
 class DeviceActivationPayload(SessionPayload):
     enrollmentToken: str = Field(default='', max_length=4096)
 
+class OperationSessionPayload(SessionPayload):
+    branchId: str = Field(default='', max_length=36)
+
 class CatalogRequest(BaseModel):
     branchId: str = Field(min_length=1, max_length=36)
     payload: dict
@@ -98,6 +101,15 @@ def host_app(workspace_id, port, token, ready, authority=None, router=None):
     @app.post("/internal/auth/activate-device")
     def activate_device(payload: DeviceActivationPayload, request: Request):
         return forward(request, lambda: authority.activate_device(payload.token, payload.enrollmentToken))
+
+    @app.post("/internal/auth/operation-session")
+    def operation_session(payload: OperationSessionPayload, request: Request):
+        def operation():
+            result = authority.operation_session(payload.token, payload.branchId)
+            if not isinstance(result, dict) or result.get("workspace_id") != workspace_id or result.get("industry") != INDUSTRY:
+                raise ValueError("Identity scope mismatch")
+            return result
+        return forward(request, operation)
 
     @app.post("/internal/setup/{operation}")
     def setup(operation: str, payload: dict, request: Request):
