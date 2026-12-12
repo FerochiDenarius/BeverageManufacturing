@@ -1,3 +1,4 @@
+import './beverage-login.css';
 import { useEffect, useState, type FormEvent } from 'react';
 import { CheckCircle2, CircleHelp, Eye, EyeOff, Factory, Laptop, Plus, Shield, ShieldCheck, UserRound, Users } from 'lucide-react';
 import type { PageProps } from '../../domain/navigation';
@@ -141,9 +142,32 @@ type BranchLoginSession = {
   activationRequired: boolean;
 };
 
+function BeverageLoginCard({owner,username,password,setUsername,setPassword,showPassword,togglePassword,busy,error,login,switchMode}:{owner:boolean;username:string;password:string;setUsername:(v:string)=>void;setPassword:(v:string)=>void;showPassword:boolean;togglePassword:()=>void;busy:boolean;error:string;login:(e:FormEvent)=>void;switchMode:()=>void}) {
+  return <main className="beverage-login-page">
+    <div className="beverage-login-options">
+      <nav className="beverage-login-tabs" aria-label="Account type">
+        <button type="button" aria-pressed={owner} disabled={busy} onClick={()=>{if(!owner)switchMode();}}>Owner Login</button>
+        <button type="button" aria-pressed={!owner} disabled={busy} onClick={()=>{if(owner)switchMode();}}>Staff Login</button>
+      </nav>
+      <section className="beverage-login-card">
+        <div className="beverage-login-brand"><Factory size={30}/><span>Yenkasa Business Suite<small>Drinks &amp; Water Manufacturing</small></span></div>
+        <h2>{owner?'Headquarters Owner Login':'Manager / Employee Login'}</h2>
+        <p>{owner?'Sign in to manage your manufacturing business.':'Sign in to access your assigned branch.'}</p>
+        <form onSubmit={login}>
+          <label>Username or Email<input autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)} required disabled={busy}/></label>
+          <label>Password<span className="beverage-password"><Shield size={17}/><input type={showPassword?'text':'password'} autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required disabled={busy}/><button type="button" aria-label={showPassword?'Hide password':'Show password'} onClick={togglePassword}>{showPassword?<EyeOff size={17}/>:<Eye size={17}/>}</button></span></label>
+          {error&&<p role="alert" className="form-error">{error}</p>}
+          <Button type="submit" disabled={busy||!username.trim()||!password}>{busy?'Signing in…':'Sign in to Beverage Manufacturing'}</Button>
+        </form>
+      </section>
+    </div>
+  </main>;
+}
+
 export function OwnerLoginPage({ navigate, onOpenCatalog }: PageProps & { onOpenCatalog: (session: CatalogSession) => void }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const login = async (event: FormEvent) => {
@@ -154,16 +178,7 @@ export function OwnerLoginPage({ navigate, onOpenCatalog }: PageProps & { onOpen
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Owner login failed.'); }
     finally { setPassword(''); setBusy(false); }
   };
-  return <main className="setup-main">
-    <header className="page-heading"><div className="heading-copy"><h1>Headquarters Owner Login</h1><p>Sign in using your Business Suite owner account.</p></div></header>
-    <Panel title="Owner authentication"><form className="setup-form-grid" onSubmit={login}>
-      <TextField label="Username or Email" value={username} onChange={setUsername} required disabled={busy} />
-      <TextField label="Password" type="password" value={password} onChange={setPassword} required disabled={busy} />
-      {error && <p role="alert" className="form-error">{error}</p>}
-      <Button type="submit" disabled={busy || !username.trim() || !password}>{busy ? 'Signing in…' : 'Sign In'}</Button>
-      <Button variant="secondary" disabled={busy} onClick={() => navigate('branch-login')}>Manager / Employee Login</Button>
-    </form></Panel>
-  </main>;
+  return <BeverageLoginCard owner username={username} password={password} setUsername={setUsername} setPassword={setPassword} showPassword={showPassword} togglePassword={()=>setShowPassword(v=>!v)} busy={busy} error={error} login={login} switchMode={()=>navigate('branch-login')}/>;
 }
 
 export function BranchLoginPage({ navigate, notify, onOpenCatalog }: PageProps & {
@@ -175,6 +190,7 @@ export function BranchLoginPage({ navigate, notify, onOpenCatalog }: PageProps &
   const [activation, setActivation] = useState<Awaited<ReturnType<typeof suiteSetup.activationStatus>>>();
   const [enrollmentToken, setEnrollmentToken] = useState('');
   const [showToken, setShowToken] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -232,20 +248,7 @@ export function BranchLoginPage({ navigate, notify, onOpenCatalog }: PageProps &
     navigate('setup-owner');
   };
 
-  if (!session || !activation) return <main className="setup-main">
-    <header className="page-heading"><div className="heading-icon"><ShieldCheck size={27} /></div><div className="heading-copy"><div className="eyebrow">BEVERAGE WORKSPACE</div><h1>Branch Manager / Employee Login</h1><p>Business Suite identifies your assigned branch after authentication.</p></div></header>
-    <div className="setup-columns">
-      <Panel title="Sign in to your branch account" description="No branch picker is used; your account determines the branch and permissions.">
-        <form className="setup-form-grid" onSubmit={login}>
-          <TextField label="Username or Email" value={username} onChange={setUsername} required disabled={busy} />
-          <TextField label="Password" type="password" value={password} onChange={setPassword} required disabled={busy} />
-          {error && <p className="form-error" role="alert">{error}</p>}
-          <Button type="submit" disabled={busy || !username.trim() || !password}>{busy ? 'Signing in…' : 'Sign In'}</Button>
-          <Button variant="secondary" disabled={busy} onClick={() => navigate('owner-login')}>Owner Login</Button>
-        </form>
-      </Panel>
-    </div>
-  </main>;
+  if (!session || !activation) return <BeverageLoginCard owner={false} username={username} password={password} setUsername={setUsername} setPassword={setPassword} showPassword={showPassword} togglePassword={()=>setShowPassword(v=>!v)} busy={busy} error={error} login={login} switchMode={()=>navigate('owner-login')}/>;
 
   const info = activation.deviceInformation;
   const headquarters = activation.deviceScope === 'HEADQUARTERS';
