@@ -20,6 +20,7 @@ export function App() {
   const [starting, setStarting] = useState(() => inSuite);
   const [startupError, setStartupError] = useState('');
   const [startupAttempt, setStartupAttempt] = useState(0);
+  const [organizationName, setOrganizationName] = useState('');
   const [catalog, setCatalog] = useState<CatalogSession>();
   const [toast, setToast] = useState<ToastMessage>();
   const [brandColor, setBrandColor] = useState(sampleBusinessProfile.brandColor);
@@ -39,6 +40,7 @@ export function App() {
     let active = true;
     void suiteSetup.status().then(status => {
       if (!active) return;
+      setOrganizationName(status.organizationName?.trim() || '');
       const firstRoute = status.deviceScope === 'BRANCH' ? 'branch-login' : status.deviceActivated && status.ownerConfigured ? (status.setupComplete ? 'owner-login' : 'setup-finish') : status.organisationConfigured ? 'setup-owner' : 'setup-profile';
       window.location.hash = `#${routePaths[firstRoute]}`;
       setRoute(firstRoute);
@@ -64,7 +66,7 @@ export function App() {
     setStartupAttempt(attempt => attempt + 1);
   }}>Retry</button></main>;
   if (catalog) return <div className="app-root operations-root" style={{ '--brand-color': brandColor } as CSSProperties}>
-    <CatalogWorkspace session={catalog} notify={notify} theme={theme} onThemeChange={setTheme} onSignOut={() => {
+    <CatalogWorkspace organizationName={organizationName} session={catalog} notify={notify} theme={theme} onThemeChange={setTheme} onSignOut={() => {
       setCatalog(undefined);
       suiteSetup.clearSession();
       setStarting(true);
