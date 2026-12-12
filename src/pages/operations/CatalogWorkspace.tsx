@@ -6,7 +6,9 @@ import type { AppRoute, ToastMessage } from '../../domain/navigation';
 import type { CatalogSession } from '../../services/suiteSetupBridge';
 import { InventoryPage, ProductsPage, RawMaterialsPage } from './CatalogPages';
 
-const pages: AppRoute[] = ['dashboard', 'products', 'raw-materials', 'inventory'];
+import { StaffAccessPage } from './StaffAccessPage';
+
+const pages: AppRoute[] = ['dashboard', 'products', 'raw-materials', 'inventory', 'staff'];
 
 export function CatalogWorkspace({ session, notify, onSignOut, theme, onThemeChange }: {
   session: CatalogSession;
@@ -70,7 +72,7 @@ export function CatalogWorkspace({ session, notify, onSignOut, theme, onThemeCha
           <Panel title="Recent Transactions"><EmptyState title="Data unavailable" detail="Payment service is not connected yet."/></Panel>
         </div>
       </section> : page === 'products' ? <ProductsPage {...props} /> : page === 'raw-materials'
-        ? <RawMaterialsPage {...props} /> : <InventoryPage {...props} />}
+        ? <RawMaterialsPage {...props} /> : page === 'staff' ? <StaffAccessPage branches={session.branches}/> : <InventoryPage {...props} />}
     </div>
   </AppShell>;
 }
