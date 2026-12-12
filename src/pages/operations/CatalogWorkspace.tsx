@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { StatCard } from '../../components/ui';
+import { StatCard, PageTitle, Panel, Button, DataTable, EmptyState, ErrorState, LoadingState } from '../../components/ui';
 import { AppShell, type Theme } from '../../components/AppShell';
-import { Package, Archive, Boxes, Building2 } from 'lucide-react';
+import { Package, Archive, Boxes, Building2, Factory, BadgeDollarSign, FlaskConical, RefreshCw } from 'lucide-react';
 import type { AppRoute, ToastMessage } from '../../domain/navigation';
 import type { CatalogSession } from '../../services/suiteSetupBridge';
 import { InventoryPage, ProductsPage, RawMaterialsPage } from './CatalogPages';
@@ -18,32 +18,47 @@ export function CatalogWorkspace({ session, notify, onSignOut, theme, onThemeCha
   const [page, setPage] = useState<AppRoute>('dashboard');
   const [branch, setBranch] = useState(session.branches[0].id);
   const service = useMemo(() => session.service(branch), [session, branch]);
-  const [counts, setCounts] = useState<{ products: number; materials: number; movements: number }>();
+  const [counts, setCounts] = useState<{ products: number; materials: number; movements: number; alerts: { id: string; name: string; stock: number; unit: string }[] }>();
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (page !== 'dashboard') return;
     let active = true;
     setCounts(undefined); setError('');
     Promise.all([service.getProducts(), service.getRawMaterials(), service.getInventoryMovements()]).then(([products, materials, movements]) => {
-      if (active) setCounts({ products: products.length, materials: materials.length, movements: movements.length });
+      if (active) setCounts({ products: products.length, materials: materials.length, movements: movements.length, alerts: [...products.filter(item => item.status === 'Low Stock' || item.status === 'Out of Stock' || item.stock <= 0), ...materials.filter(item => item.stock <= item.reorderLevel || item.status === 'Low Stock' || item.status === 'Out of Stock')].map((item, index) => ({ id: `${index}-${item.id}`, name: item.name, stock: item.stock, unit: item.unit })) });
     }).catch(() => { if (active) setError('Could not load branch records.'); });
     return () => { active = false; };
-  }, [service, page]);
+  }, [service, page, attempt]);
   const props = { service, notify, live: true };
 
-  return <AppShell route={page} theme={theme} onThemeChange={onThemeChange} live={{ branches: session.branches, branch, onBranchChange: setBranch, onNavigate: setPage, onSignOut, availableRoutes: pages }}>
+  return <AppShell route={page} theme={theme} onThemeChange={onThemeChange} live={{ branches: session.branches, branch, onBranchChange: id => { setCounts(undefined); setError(''); setBranch(id); }, onNavigate: setPage, onSignOut, availableRoutes: pages }}>
     <div key={branch}>
       {page === 'dashboard' ? <section>
-        <h2>Business Dashboard</h2>
-        <p>Live records for the selected authorized branch.</p>
-        {error ? <p role="alert">{error}</p> : !counts ? <p role="status">Loading dashboard…</p> :
+        <PageTitle title="Dashboard" description={`Business overview · ${session.branches.find(item => item.id === branch)?.name ?? 'Authorized branch'}`} action={<Button variant="secondary" onClick={() => setAttempt(value => value + 1)}><RefreshCw size={16}/> Refresh</Button>} />
+        <div className="stats-grid dashboard-stats">
+          <StatCard label="Today’s Sales" value="—" note="Sales service not connected" icon={<BadgeDollarSign size={20}/>} tone="blue"/>
+          <StatCard label="Production Today" value="—" note="Production service not connected" icon={<Factory size={20}/>} tone="green"/>
+          <StatCard label="Stock Alerts" value={counts && !error ? String(counts.alerts.length) : '—'} note="Products and raw materials" icon={<Boxes size={20}/>} tone="purple"/>
+          <StatCard label="Quality Pass Rate" value="—" note="Quality service not connected" icon={<FlaskConical size={20}/>} tone="orange"/>
+        </div>
+        {error ? <ErrorState message={error} onRetry={() => setAttempt(value => value + 1)}/> : !counts ? <LoadingState label="Loading branch records…"/> :
           <div className="stats-grid dashboard-stats">
-            <StatCard label="Products" value={String(counts.products)} icon={<Package size={20}/>} tone="blue" />
-            <StatCard label="Raw Materials" value={String(counts.materials)} icon={<Archive size={20}/>} tone="green" />
-            <StatCard label="Stock Movements" value={String(counts.movements)} icon={<Boxes size={20}/>} tone="purple" />
-            <StatCard label="Authorized Branches" value={String(session.branches.length)} icon={<Building2 size={20}/>} tone="blue" />
+            <StatCard label="Products" value={String(counts.products)} icon={<Package size={20}/>} tone="blue"/>
+            <StatCard label="Raw Materials" value={String(counts.materials)} icon={<Archive size={20}/>} tone="green"/>
+            <StatCard label="Stock Movements" value={String(counts.movements)} icon={<Boxes size={20}/>} tone="purple"/>
+            <StatCard label="Authorized Branches" value={String(session.branches.length)} icon={<Building2 size={20}/>} tone="blue"/>
           </div>}
-        <p>Production, sales, finance and administrative modules are not connected to this workspace yet.</p>
+        <div className="dashboard-grid">
+          <Panel title="Production vs Sales"><EmptyState title="Data unavailable" detail="Production and sales services are not connected yet."/></Panel>
+          <Panel title="Stock Alerts" action={<Button variant="quiet" onClick={() => setPage('inventory')}>View Inventory</Button>}>
+            {counts && !error ? <DataTable headers={['Item', 'Stock', 'Unit']} emptyText="No stock alerts.">{counts.alerts.map(item => <tr key={item.id}><td>{item.name}</td><td>{item.stock}</td><td>{item.unit}</td></tr>)}</DataTable> : <p>Stock alerts unavailable.</p>}
+          </Panel>
+        </div>
+        <div className="dashboard-grid lower-grid">
+          <Panel title="Recent Production Batches"><EmptyState title="Data unavailable" detail="Production service is not connected yet."/></Panel>
+          <Panel title="Recent Transactions"><EmptyState title="Data unavailable" detail="Payment service is not connected yet."/></Panel>
+        </div>
       </section> : page === 'products' ? <ProductsPage {...props} /> : page === 'raw-materials'
         ? <RawMaterialsPage {...props} /> : <InventoryPage {...props} />}
     </div>
