@@ -111,8 +111,30 @@ def host_app(workspace_id, port, token, ready, authority=None, router=None):
             return authority.setup(operation, payload, request.headers.get("x-owner-session", ""))
         except httpx.HTTPStatusError as error:
             status = error.response.status_code
+            # Forward only known, non-secret authority messages. Never forward raw driver errors.
+            safe_details = {
+                "Developer Console rejected the enrollment token or installation authorization",
+                "A valid Developer Console enrollment token is required for this installation",
+                "This installation is already registered to a different organization location",
+                "This installation is revoked and must be reactivated by an authorized administrator",
+                "Company setup can register only a Headquarters workstation",
+                "Permanent installation registration required",
+                "Headquarters workstations cannot be assigned to a branch",
+                "Device role is required",
+            }
+            try:
+                detail = error.response.json().get("detail")
+            except (ValueError, AttributeError):
+                detail = None
+            message = detail if isinstance(detail, str) and detail in safe_details else {
+                401: "Owner session expired. Sign in again.",
+                403: "Owner authorization rejected. Sign in as the authorized owner.",
+                404: "Setup authority endpoint unavailable.",
+                422: "Setup data rejected by the authority.",
+                409: "Installation conflicts with an existing registration.",
+            }.get(status, "Setup authority request failed.")
             raise HTTPException(status if status in (400, 401, 403, 404, 409, 422, 429) else 503,
-                                "Setup request rejected") from None
+                                message) from None
         except (httpx.HTTPError, ValueError):
             raise HTTPException(503, "Setup authority unavailable") from None
 
