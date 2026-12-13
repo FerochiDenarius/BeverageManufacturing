@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { AppRoute } from '../domain/navigation';
+import type { Branch } from '../domain/models';
 import { routePaths } from '../domain/navigation';
 import { industryIdentity } from '../data/businessProfile';
 
@@ -33,13 +34,14 @@ const navigation: Array<{ label: string; route: AppRoute; icon: typeof LayoutDas
 const titles: Record<AppRoute, string> = {
   'setup-profile': 'Business Profile & Branding', 'setup-factory': 'Factory & Branch Setup', 'setup-owner': 'Owner Account Setup',
   'setup-roles': 'Roles & Permissions', 'setup-device': 'Device Activation', 'setup-finish': 'Finish Setup',
+  'branch-login': 'Staff Login', 'owner-login': 'Owner Login',
   dashboard: 'Dashboard', products: 'Products', 'raw-materials': 'Raw Materials', production: 'Production',
   quality: 'Quality Control', inventory: 'Inventory', purchasing: 'Purchasing', sales: 'Sales', cashier: 'Cashier',
   distribution: 'Distribution', customers: 'Customers', suppliers: 'Suppliers', expenses: 'Expenses', finance: 'Financials',
   staff: 'Staff Management', reports: 'Reports', settings: 'Settings',
 };
 
-export function AppShell({ route, theme, onThemeChange, children }: { route: AppRoute; theme: Theme; onThemeChange: (theme: Theme) => void; children: ReactNode }) {
+export function AppShell({ route, theme, onThemeChange, children, branches, selectedBranchId, onBranchChange, organizationName, onSignOut }: { route: AppRoute; theme: Theme; onThemeChange: (theme: Theme) => void; children: ReactNode; branches?: Branch[]; selectedBranchId?: string; onBranchChange?: (id: string) => void; organizationName?: string; onSignOut?: () => void }) {
   const [branch, setBranch] = useState('Oyarifa Plant');
   return <div className="operations-shell">
     <aside className="operations-sidebar">
@@ -52,20 +54,20 @@ export function AppShell({ route, theme, onThemeChange, children }: { route: App
           <Icon size={17} strokeWidth={1.9} /><span>{label}</span>
         </a>)}
       </nav>
-      <div className="sidebar-preview"><span className="preview-dot" /> Preview data · local only</div>
+      <div className="sidebar-preview"><span className="preview-dot" /> {onSignOut ? 'Authenticated workspace' : 'Preview data · local only'}</div>
     </aside>
 
     <div className="operations-main">
       <header className="operations-topbar">
         <div className="topbar-title"><span className="topbar-menu"><PackageSearch size={20} /></span><h1>{titles[route]}</h1></div>
         <div className="topbar-actions">
-          <label className="branch-picker"><span>Branch</span><select value={branch} onChange={(event) => setBranch(event.target.value)}><option>Oyarifa Plant</option><option>Dodowa Depot</option><option>All Branches</option></select></label>
+          <label className="branch-picker"><span>Branch</span>{branches ? <select value={selectedBranchId} onChange={(event) => onBranchChange?.(event.target.value)}>{branches.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select> : <select value={branch} onChange={(event) => setBranch(event.target.value)}><option>Oyarifa Plant</option><option>Dodowa Depot</option><option>All Branches</option></select>}</label>
           <button className="icon-button theme-toggle" type="button" aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`} onClick={() => onThemeChange(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}</button>
-          <div className="user-chip"><span className="user-avatar">BK</span><span><strong>Bright Kofi</strong><small>Owner preview</small></span></div>
+          {onSignOut ? <><div className="user-chip"><span className="user-avatar">{organizationName?.slice(0, 1).toUpperCase() || 'B'}</span><span><strong>{organizationName || 'Beverage Manufacturing'}</strong><small>Authorized account</small></span></div><button type="button" className="button secondary" onClick={onSignOut}>Sign Out</button></> : <div className="user-chip"><span className="user-avatar">BK</span><span><strong>Bright Kofi</strong><small>Owner preview</small></span></div>}
         </div>
       </header>
       <main className="operations-content">{children}</main>
-      <footer className="operations-footer">{industryIdentity.displayName} <span>·</span> Frontend preview</footer>
+      <footer className="operations-footer">{industryIdentity.displayName} <span>·</span> {onSignOut ? 'Authenticated workspace' : 'Frontend preview'}</footer>
     </div>
   </div>;
 }
